@@ -1,9 +1,10 @@
-import { AppBar, Toolbar, Typography, Button, Box, IconButton, Menu, MenuItem, Avatar, Chip, Divider, Badge } from "@mui/material";
+import { AppBar, Toolbar, Typography, Button, Box, IconButton, Menu, MenuItem, Avatar, Chip, Divider } from "@mui/material";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Menu as MenuIcon, X, Trophy, User, BarChart3, FileText, Bell, LogOut, Home, Plus, Settings, Shield, Megaphone } from "lucide-react";
+import { Menu as MenuIcon, X, Trophy, User, BarChart3, FileText, LogOut, Home, Plus, Settings, Shield, Megaphone } from "lucide-react";
+import vignanLogo from "../assets/logo.jpg";
 
 export default function Navbar() {
   const { user, logout } = useAuth();
@@ -48,7 +49,20 @@ export default function Navbar() {
       <Toolbar sx={{ display: "flex", justifyContent: "space-between", py: 1 }}>
         {/* Logo Section */}
         <Box className="flex items-center space-x-2">
-          <Trophy className="w-7 h-7 text-yellow-300" />
+          <Box
+            component="img"
+            src={vignanLogo}
+            alt="Vignan's Logo"
+            sx={{
+              height: 40,
+              width: 'auto',
+              objectFit: 'contain',
+              backgroundColor: 'white',
+              padding: 0.5,
+              borderRadius: '6px',
+              border: '2px solid rgba(255, 255, 255, 0.3)'
+            }}
+          />
           <Typography 
             variant="h6" 
             className="font-semibold text-white"
@@ -59,7 +73,7 @@ export default function Navbar() {
               fontWeight: 600
             }}
           >
-            Student Achievement Portal
+            Vignan's Student Achievement Portal
           </Typography>
           <Typography 
             variant="h6" 
@@ -69,7 +83,7 @@ export default function Navbar() {
               fontSize: '1.1rem'
             }}
           >
-            SAP
+            VSAP
           </Typography>
         </Box>
 
@@ -122,12 +136,6 @@ export default function Navbar() {
 
               {/* User Menu */}
               <Box className="flex items-center space-x-3">
-                <Badge badgeContent={3} color="error" overlap="circular">
-                  <IconButton className="text-white">
-                    <Bell className="w-5 h-5" />
-                  </IconButton>
-                </Badge>
-                
                 <IconButton
                   onClick={(e) => setAnchorEl(e.currentTarget)}
                   className="p-0"

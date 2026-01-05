@@ -4,7 +4,9 @@ import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { toast } from "react-toastify";
 import { motion } from "framer-motion";
-import { User, Lock, Eye, EyeOff, LogIn, UserCheck, Shield, ArrowLeft, Sparkles, Mail } from "lucide-react";
+import { User, Lock, Eye, EyeOff, LogIn, UserCheck, Shield, ArrowLeft, Sparkles, Mail, BookOpen, GraduationCap, Award } from "lucide-react";
+import loginLogo from "../../assets/logo.jpg";
+import authIllustration from "../../assets/auth-illustration.svg";
 
 export default function Login() {
   const [tab, setTab] = useState(0);
@@ -44,24 +46,121 @@ export default function Login() {
   };
 
   return (
-    <Box sx={{ minHeight: '100vh', backgroundColor: '#F9FAFB', display: 'flex', alignItems: 'center', justifyContent: 'center', p: 2 }}>
-      {/* Back Button */}
-      <IconButton 
-        onClick={() => navigate('/')}
-        sx={{ 
-          position: 'absolute', 
-          top: 32, 
-          left: 32,
-          color: '#6B7280',
-          '&:hover': {
-            backgroundColor: 'rgba(0, 0, 0, 0.05)'
-          }
-        }}
-      >
-        <ArrowLeft className="w-6 h-6" />
-      </IconButton>
+    <Box sx={{ 
+      minHeight: '100vh', 
+      backgroundColor: '#FFFFFF',
+      display: 'flex', 
+      alignItems: 'center', 
+      justifyContent: 'center', 
+      p: 2,
+      position: 'relative',
+      overflow: 'hidden'
+    }}>
+      {/* Background decorative elements */}
+      <Box sx={{
+        position: 'absolute',
+        top: -100,
+        right: -100,
+        width: 400,
+        height: 400,
+        borderRadius: '50%',
+        background: 'rgba(99, 102, 241, 0.05)',
+        filter: 'blur(60px)'
+      }} />
+      <Box sx={{
+        position: 'absolute',
+        bottom: -150,
+        left: -150,
+        width: 500,
+        height: 500,
+        borderRadius: '50%',
+        background: 'rgba(99, 102, 241, 0.03)',
+        filter: 'blur(80px)'
+      }} />
+      <Box sx={{
+        position: 'absolute',
+        top: '20%',
+        left: '10%',
+        opacity: 0.04
+      }}>
+        <BookOpen className="w-24 h-24" style={{ color: '#6366F1' }} />
+      </Box>
+      <Box sx={{
+        position: 'absolute',
+        bottom: '15%',
+        right: '8%',
+        opacity: 0.04
+      }}>
+        <GraduationCap className="w-32 h-32" style={{ color: '#6366F1' }} />
+      </Box>
+      <Box sx={{
+        position: 'absolute',
+        top: '50%',
+        right: '15%',
+        opacity: 0.03
+      }}>
+        <Award className="w-20 h-20" style={{ color: '#6366F1' }} />
+      </Box>
+      {/* Top Left Logo and Back Button */}
+      <Box sx={{ position: 'absolute', top: 24, left: 24, display: 'flex', alignItems: 'center', gap: 2, zIndex: 10 }}>
+        <Box
+          component="img"
+          src={loginLogo}
+          alt="Vignan's Logo"
+          sx={{
+            height: 50,
+            width: 'auto',
+            objectFit: 'contain',
+            backgroundColor: 'white',
+            padding: 0.75,
+            borderRadius: '8px',
+            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
+            border: '1px solid #E5E7EB'
+          }}
+        />
+        <IconButton 
+          onClick={() => navigate('/')}
+          sx={{ 
+            color: '#6B7280',
+            backgroundColor: '#F3F4F6',
+            '&:hover': {
+              backgroundColor: '#E5E7EB'
+            }
+          }}
+        >
+          <ArrowLeft className="w-6 h-6" />
+        </IconButton>
+      </Box>
 
-      <Container maxWidth="sm">
+      {/* Split Layout Container */}
+      <Container maxWidth="lg" sx={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+        {/* Illustration Side - Hidden on mobile */}
+        <Box sx={{ 
+          flex: 1, 
+          display: { xs: 'none', md: 'flex' },
+          alignItems: 'center',
+          justifyContent: 'center'
+        }}>
+          <motion.div
+            initial={{ opacity: 0, x: -30 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.8 }}
+          >
+            <Box
+              component="img"
+              src={authIllustration}
+              alt="Education Illustration"
+              sx={{
+                width: '100%',
+                maxWidth: 500,
+                height: 'auto'
+              }}
+            />
+          </motion.div>
+        </Box>
+
+        {/* Form Side */}
+        <Box sx={{ flex: 1, maxWidth: { xs: '100%', md: 500 } }}>
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -71,20 +170,73 @@ export default function Login() {
             elevation={0}
             sx={{
               backgroundColor: 'white',
-              borderRadius: '16px',
+              borderRadius: '20px',
               overflow: 'hidden',
-              border: '1px solid #E5E7EB'
+              boxShadow: '0 20px 60px rgba(0, 0, 0, 0.3)',
+              position: 'relative',
+              zIndex: 1
             }}
           >
-            {/* Header */}
-            <Box sx={{ backgroundColor: '#6366F1', p: 4, textAlign: 'center' }}>
-              <Box sx={{ display: 'inline-flex', p: 2, backgroundColor: 'rgba(255, 255, 255, 0.2)', borderRadius: '50%', mb: 2 }}>
-                <Sparkles className="w-8 h-8 text-white" />
+            {/* Header with decorative elements */}
+            <Box sx={{ 
+              background: 'linear-gradient(135deg, #6366F1 0%, #4F46E5 100%)', 
+              p: 4, 
+              textAlign: 'center',
+              position: 'relative',
+              overflow: 'hidden'
+            }}>
+              {/* Decorative circles */}
+              <Box sx={{
+                position: 'absolute',
+                top: -20,
+                right: -20,
+                width: 100,
+                height: 100,
+                borderRadius: '50%',
+                backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                opacity: 0.5
+              }} />
+              <Box sx={{
+                position: 'absolute',
+                bottom: -30,
+                left: -30,
+                width: 120,
+                height: 120,
+                borderRadius: '50%',
+                backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                opacity: 0.5
+              }} />
+              
+              {/* Education icons decoration */}
+              <Box sx={{ position: 'absolute', top: 20, left: 30, opacity: 0.2 }}>
+                <BookOpen className="w-6 h-6 text-white" />
               </Box>
-              <Typography variant="h4" sx={{ color: 'white', fontWeight: 700, fontFamily: 'Inter' }}>
+              <Box sx={{ position: 'absolute', top: 30, right: 40, opacity: 0.2 }}>
+                <GraduationCap className="w-6 h-6 text-white" />
+              </Box>
+              
+              <Box
+                component="img"
+                src={loginLogo}
+                alt="Vignan's Logo"
+                sx={{
+                  height: 64,
+                  width: 'auto',
+                  objectFit: 'contain',
+                  backgroundColor: 'rgba(255, 255, 255, 0.15)',
+                  padding: 1.5,
+                  borderRadius: '12px',
+                  mb: 2,
+                  display: 'inline-block',
+                  position: 'relative',
+                  zIndex: 1,
+                  border: '2px solid rgba(255, 255, 255, 0.2)'
+                }}
+              />
+              <Typography variant="h4" sx={{ color: 'white', fontWeight: 700, fontFamily: 'Inter', position: 'relative', zIndex: 1 }}>
                 Welcome Back!
               </Typography>
-              <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.9)', mt: 1 }}>
+              <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.95)', mt: 1, position: 'relative', zIndex: 1 }}>
                 Sign in to continue to your account
               </Typography>
             </Box>
@@ -153,6 +305,13 @@ export default function Login() {
                     sx={{
                       '& .MuiOutlinedInput-root': {
                         borderRadius: '12px',
+                        backgroundColor: '#F9FAFB',
+                        '&:hover': {
+                          backgroundColor: '#F3F4F6'
+                        },
+                        '&.Mui-focused': {
+                          backgroundColor: 'white'
+                        }
                       },
                     }}
                   />
@@ -186,6 +345,13 @@ export default function Login() {
                     sx={{
                       '& .MuiOutlinedInput-root': {
                         borderRadius: '12px',
+                        backgroundColor: '#F9FAFB',
+                        '&:hover': {
+                          backgroundColor: '#F3F4F6'
+                        },
+                        '&.Mui-focused': {
+                          backgroundColor: 'white'
+                        }
                       },
                     }}
                   />
@@ -223,15 +389,18 @@ export default function Login() {
                     <Chip label="OR" size="small" />
                   </Divider>
 
-                  <Typography variant="body2" className="text-center text-gray-600">
-                    Don't have an account?{' '}
-                    <Link 
-                      to="/register" 
-                      style={{ color: '#6366F1', fontWeight: 600, textDecoration: 'none' }}
-                    >
-                      Register Now
-                    </Link>
-                  </Typography>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mt: 2 }}>
+                    <Award className="w-4 h-4 text-gray-400" />
+                    <Typography variant="body2" className="text-center text-gray-600">
+                      Don't have an account?{' '}
+                      <Link 
+                        to="/register" 
+                        style={{ color: '#6366F1', fontWeight: 600, textDecoration: 'none' }}
+                      >
+                        Register Now
+                      </Link>
+                    </Typography>
+                  </Box>
                 </motion.form>
               ) : (
                 <motion.form 
@@ -258,6 +427,13 @@ export default function Login() {
                     sx={{
                       '& .MuiOutlinedInput-root': {
                         borderRadius: '12px',
+                        backgroundColor: '#F9FAFB',
+                        '&:hover': {
+                          backgroundColor: '#F3F4F6'
+                        },
+                        '&.Mui-focused': {
+                          backgroundColor: 'white'
+                        }
                       },
                     }}
                   />
@@ -291,6 +467,13 @@ export default function Login() {
                     sx={{
                       '& .MuiOutlinedInput-root': {
                         borderRadius: '12px',
+                        backgroundColor: '#F9FAFB',
+                        '&:hover': {
+                          backgroundColor: '#F3F4F6'
+                        },
+                        '&.Mui-focused': {
+                          backgroundColor: 'white'
+                        }
                       },
                     }}
                   />
@@ -324,9 +507,10 @@ export default function Login() {
                     </Button>
                   </motion.div>
 
-                  <Box className="mt-4 p-3 bg-orange-50 border border-orange-200 rounded-lg">
-                    <Typography variant="caption" className="text-orange-800">
-                      🔒 Admin access is restricted. Please ensure you have proper authorization.
+                  <Box sx={{ mt: 3, p: 2.5, backgroundColor: 'rgba(251, 146, 60, 0.1)', border: '1px solid rgba(251, 146, 60, 0.3)', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                    <Shield className="w-5 h-5" style={{ color: '#EA580C', flexShrink: 0 }} />
+                    <Typography variant="caption" sx={{ color: '#EA580C', lineHeight: 1.5 }}>
+                      Admin access is restricted. Please ensure you have proper authorization.
                     </Typography>
                   </Box>
                 </motion.form>
@@ -334,6 +518,7 @@ export default function Login() {
             </Box>
           </Paper>
         </motion.div>
+        </Box>
       </Container>
     </Box>
   );

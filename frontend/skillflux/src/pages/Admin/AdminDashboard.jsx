@@ -189,13 +189,21 @@ export default function AdminDashboard() {
                 >
                   <Card 
                     elevation={0}
-                    onClick={() => stat.title === "Total Students" && navigate('/admin/students')}
+                    onClick={() => {
+                      if (stat.title === "Total Students") {
+                        navigate('/admin/students');
+                      } else if (stat.title === "Total Achievements") {
+                        navigate('/admin/students', { state: { filterType: 'withAchievements' } });
+                      } else if (stat.title === "Pending Approvals") {
+                        navigate('/admin/manage', { state: { filterStatus: 'pending' } });
+                      }
+                    }}
                     sx={{
                       p: 3,
                       backgroundColor: 'white',
                       border: '1px solid #E5E7EB',
                       borderRadius: '12px',
-                      cursor: stat.title === "Total Students" ? 'pointer' : 'default',
+                      cursor: ['Total Students', 'Total Achievements', 'Pending Approvals'].includes(stat.title) ? 'pointer' : 'default',
                       transition: 'all 0.3s ease',
                       '&:hover': {
                         boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)'

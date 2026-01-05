@@ -243,13 +243,10 @@ function ERPDetailsView({ erp }) {
                 </Typography>
                 
                 <Grid container spacing={2} sx={{ mb: 2 }}>
-                  <Grid item xs={4}>
+                  <Grid item xs={6}>
                     <Chip label={`SGPA: ${sem.sgpa || "N/A"}`} color="success" />
                   </Grid>
-                  <Grid item xs={4}>
-                    <Chip label={`Backlogs: ${sem.backlogs || 0}`} color={sem.backlogs > 0 ? "error" : "default"} />
-                  </Grid>
-                  <Grid item xs={4}>
+                  <Grid item xs={6}>
                     <Chip label={`Courses: ${sem.courses?.length || 0}`} color="info" />
                   </Grid>
                 </Grid>
@@ -263,6 +260,7 @@ function ERPDetailsView({ erp }) {
                           <TableCell><strong>#</strong></TableCell>
                           <TableCell><strong>Course Name</strong></TableCell>
                           <TableCell align="center"><strong>GPA</strong></TableCell>
+                          <TableCell align="center"><strong>Grade</strong></TableCell>
                         </TableRow>
                       </TableHead>
                       <TableBody>
@@ -275,6 +273,18 @@ function ERPDetailsView({ erp }) {
                                 label={course.gpa || "N/A"} 
                                 size="small"
                                 color={course.gpa >= 9 ? "success" : course.gpa >= 7 ? "primary" : "default"}
+                              />
+                            </TableCell>
+                            <TableCell align="center">
+                              <Chip 
+                                label={course.grade || "O"} 
+                                size="small"
+                                color={
+                                  course.grade === "O" ? "success" : 
+                                  course.grade === "S" ? "primary" : 
+                                  course.grade === "I" ? "warning" : 
+                                  course.grade === "R" ? "error" : "default"
+                                }
                               />
                             </TableCell>
                           </TableRow>

@@ -132,8 +132,7 @@ function AcademicDetailsForm({ erp, setErp }) {
       semesterNumber: (currentCount % 2) + 1,
       courses: [],
       numberOfCourses: 0,
-      sgpa: 0,
-      backlogs: 0
+      sgpa: 0
     };
     setErp({ ...erp, semesters: [...(erp.semesters || []), newSem] });
   };
@@ -151,7 +150,7 @@ function AcademicDetailsForm({ erp, setErp }) {
         // Add more courses
         const toAdd = numCourses - currentCourses.length;
         for (let i = 0; i < toAdd; i++) {
-          currentCourses.push({ courseName: "", gpa: 0 });
+          currentCourses.push({ courseName: "", gpa: 0, grade: "O" });
         }
       } else if (numCourses < currentCourses.length) {
         // Remove extra courses
@@ -228,7 +227,7 @@ function AcademicDetailsForm({ erp, setErp }) {
                 <Paper sx={{ p: 2, bgcolor: "white" }}>
                   <Typography variant="subtitle2" gutterBottom>Course {courseIdx + 1}</Typography>
                   <Grid container spacing={2}>
-                    <Grid item xs={8}>
+                    <Grid item xs={12} sm={6}>
                       <TextField 
                         fullWidth 
                         label="Course Name"
@@ -236,7 +235,7 @@ function AcademicDetailsForm({ erp, setErp }) {
                         onChange={(e) => updateCourse(idx, courseIdx, "courseName", e.target.value)}
                       />
                     </Grid>
-                    <Grid item xs={4}>
+                    <Grid item xs={6} sm={3}>
                       <TextField 
                         fullWidth 
                         type="number" 
@@ -246,12 +245,26 @@ function AcademicDetailsForm({ erp, setErp }) {
                         inputProps={{ min: 0, max: 10, step: 0.1 }}
                       />
                     </Grid>
+                    <Grid item xs={6} sm={3}>
+                      <TextField 
+                        fullWidth
+                        select
+                        label="Grade"
+                        value={course.grade || "O"}
+                        onChange={(e) => updateCourse(idx, courseIdx, "grade", e.target.value)}
+                      >
+                        <MenuItem value="O">O - Outstanding</MenuItem>
+                        <MenuItem value="S">S - Super</MenuItem>
+                        <MenuItem value="I">I - Incomplete</MenuItem>
+                        <MenuItem value="R">R - Repeat</MenuItem>
+                      </TextField>
+                    </Grid>
                   </Grid>
                 </Paper>
               </Grid>
             ))}
 
-            <Grid item xs={6}>
+            <Grid item xs={12}>
               <TextField 
                 fullWidth 
                 label="SGPA (Auto-calculated from course GPAs)" 
@@ -263,16 +276,6 @@ function AcademicDetailsForm({ erp, setErp }) {
                 InputProps={{
                   style: { backgroundColor: sem.courses?.length > 0 ? '#e3f2fd' : 'white' }
                 }}
-              />
-            </Grid>
-            <Grid item xs={6}>
-              <TextField 
-                fullWidth 
-                label="Backlogs" 
-                type="number" 
-                value={sem.backlogs || 0}
-                onChange={(e) => updateSemester(idx, "backlogs", parseInt(e.target.value))}
-                inputProps={{ min: 0 }}
               />
             </Grid>
           </Grid>

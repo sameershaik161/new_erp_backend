@@ -16,8 +16,7 @@ const semesterSchema = new mongoose.Schema({
   semesterNumber: { type: Number, required: true }, // 1 or 2
   courses: [courseSchema],
   sgpa: { type: Number, min: 0, max: 10 }, // Semester GPA
-  totalCredits: Number,
-  backlogs: { type: Number, default: 0 }
+  totalCredits: Number
 }, { _id: false });
 
 // Schema for projects

@@ -13,21 +13,36 @@ import {
   Users, Search, Filter, Download, Mail, Phone, 
   Award, TrendingUp, ArrowLeft, BookOpen, GraduationCap
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
+import { getFileUrl } from "../../config/api";
 
 export default function Students() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedDepartment, setSelectedDepartment] = useState("All");
   const [selectedSection, setSelectedSection] = useState("All");
+  const [selectedYear, setSelectedYear] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState("grid"); // grid or table
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [openDialog, setOpenDialog] = useState(false);
+  const [filterType, setFilterType] = useState(location.state?.filterType || null);
+  const [achievementCategoryFilter, setAchievementCategoryFilter] = useState("All");
+  const [mainCategoryFilter, setMainCategoryFilter] = useState("All"); // For main page filter
+
+  const achievementCategories = [
+    "All",
+    "Academic Certifications",
+    "Sports Competition Certification",
+    "Cultural Certification",
+    "Co-ordinator Certificates"
+  ];
 
   const departments = ["All", "CSE", "ECE", "Civil", "EEE", "Mechanical", "IT", "Chemical", "Biotech"];
   const sections = ["All", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S"];
+  const years = ["All", "I", "II", "III", "IV"];
 
   useEffect(() => {
     fetchStudents();
@@ -75,25 +90,62 @@ export default function Students() {
     }
   };
 
-  // Filter students by department, section, and search query
+  // Filter students by department, section, year, search query, achievement status, and category
   const filteredStudents = students.filter(student => {
     const matchesDepartment = selectedDepartment === "All" || student.department === selectedDepartment;
     const matchesSection = selectedSection === "All" || student.section === selectedSection;
+    const matchesYear = selectedYear === "All" || student.year === selectedYear;
     const matchesSearch = 
       student.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       student.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       student.rollNumber?.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesDepartment && matchesSection && matchesSearch;
+    const matchesAchievementFilter = filterType === 'withAchievements' 
+      ? (student.achievements && student.achievements.filter(a => a.status === 'approved').length > 0)
+      : true;
+    
+    // Category filter - check if student has achievements in the selected category
+    const matchesCategoryFilter = mainCategoryFilter === "All" 
+      ? true
+      : student.achievements && student.achievements.some(a => 
+          a.category === mainCategoryFilter && a.status === 'approved'
+        );
+    
+    return matchesDepartment && matchesSection && matchesYear && matchesSearch && matchesAchievementFilter && matchesCategoryFilter;
   });
 
   // Group students by department
   const studentsByDepartment = departments
     .filter(dept => dept !== "All")
-    .map(dept => ({
-      department: dept,
-      students: students.filter(s => s.department === dept),
-      count: students.filter(s => s.department === dept).length
-    }));
+    .map(dept => {
+      const deptStudents = students.filter(s => {
+        const matchesDept = s.department === dept;
+        const matchesAchievementFilter = filterType === 'withAchievements' 
+          ? (s.achievements && s.achievements.filter(a => a.status === 'approved').length > 0)
+          : true;
+        return matchesDept && matchesAchievementFilter;
+      });
+      return {
+        department: dept,
+        students: deptStudents,
+        count: deptStudents.length
+      };
+    });
+
+  // Group students by section for selected department
+  const studentsBySection = sections
+    .filter(sec => sec !== "All")
+    .map(sec => ({
+      section: sec,
+      count: students.filter(s => {
+        const matchesDept = selectedDepartment === "All" || s.department === selectedDepartment;
+        const matchesSection = s.section === sec;
+        const matchesAchievementFilter = filterType === 'withAchievements' 
+          ? (s.achievements && s.achievements.filter(a => a.status === 'approved').length > 0)
+          : true;
+        return matchesDept && matchesSection && matchesAchievementFilter;
+      }).length
+    }))
+    .filter(sec => sec.count > 0); // Only show sections with students
 
   const handleExportCSV = () => {
     const csvContent = [
@@ -107,12 +159,24 @@ export default function Students() {
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    const fileName = selectedSection !== "All" 
-      ? `students_${selectedDepartment}_${selectedSection}_${new Date().toISOString().split('T')[0]}.csv`
-      : `students_${selectedDepartment}_${new Date().toISOString().split('T')[0]}.csv`;
+    
+    // Generate filename based on filters
+    let fileName = 'students';
+    if (selectedDepartment !== "All") {
+      fileName += `_${selectedDepartment}`;
+    }
+    if (selectedSection !== "All") {
+      fileName += `_Section${selectedSection}`;
+    }
+    fileName += `_${new Date().toISOString().split('T')[0]}.csv`;
+    
     a.download = fileName;
     a.click();
-    toast.success("CSV exported successfully!");
+    
+    const filterInfo = selectedDepartment !== "All" 
+      ? (selectedSection !== "All" ? `${selectedDepartment} - Section ${selectedSection}` : selectedDepartment)
+      : "All departments";
+    toast.success(`Exported ${filteredStudents.length} students from ${filterInfo}`);
   };
 
   const handleViewStudent = async (student) => {
@@ -129,7 +193,7 @@ export default function Students() {
 
   const handleDownloadCertificate = async (achievement) => {
     if (achievement.certificateUrl) {
-      window.open(`http://localhost:5000${achievement.certificateUrl}`, '_blank');
+      window.open(getFileUrl(achievement.certificateUrl), '_blank');
     } else {
       toast.error("No certificate available");
     }
@@ -138,6 +202,14 @@ export default function Students() {
   const handleCloseDialog = () => {
     setOpenDialog(false);
     setSelectedStudent(null);
+    setAchievementCategoryFilter("All"); // Reset filter when closing
+  };
+
+  // Filter achievements by category
+  const getFilteredAchievements = (achievements) => {
+    if (!achievements) return [];
+    if (achievementCategoryFilter === "All") return achievements;
+    return achievements.filter(a => a.category === achievementCategoryFilter);
   };
 
   return (
@@ -171,30 +243,58 @@ export default function Students() {
                     mb: 0.5
                   }}
                 >
-                  All Students
+                  {filterType === 'withAchievements' ? 'Students with Achievements' : 'All Students'}
                 </Typography>
                 <Typography variant="body1" sx={{ color: '#6B7280' }}>
-                  Total {students.length} students across all departments
+                  {filterType === 'withAchievements' 
+                    ? `${filteredStudents.length} students with approved achievements`
+                    : `Total ${students.length} students across all departments`
+                  }
                 </Typography>
               </Box>
             </Box>
             
             <Box className="flex gap-2 mt-4 md:mt-0">
+              {filterType === 'withAchievements' && (
+                <Button
+                  variant="outlined"
+                  startIcon={<Filter className="w-4 h-4" />}
+                  onClick={() => setFilterType(null)}
+                  sx={{
+                    borderColor: '#6366F1',
+                    color: '#6366F1',
+                    textTransform: 'none',
+                    fontWeight: 600,
+                    '&:hover': {
+                      borderColor: '#4F46E5',
+                      backgroundColor: 'rgba(99, 102, 241, 0.05)'
+                    }
+                  }}
+                >
+                  Clear Filter
+                </Button>
+              )}
               <Button
-                variant="outlined"
+                variant="contained"
                 startIcon={<Download className="w-4 h-4" />}
                 onClick={handleExportCSV}
+                disabled={filteredStudents.length === 0}
                 sx={{
-                  borderColor: '#E5E7EB',
-                  color: '#6B7280',
+                  backgroundColor: '#10B981',
+                  color: 'white',
                   textTransform: 'none',
+                  fontWeight: 600,
+                  px: 3,
                   '&:hover': {
-                    borderColor: '#6366F1',
-                    backgroundColor: 'rgba(99, 102, 241, 0.05)'
+                    backgroundColor: '#059669'
+                  },
+                  '&:disabled': {
+                    backgroundColor: '#E5E7EB',
+                    color: '#9CA3AF'
                   }
                 }}
               >
-                Export CSV
+                Download CSV ({filteredStudents.length})
               </Button>
             </Box>
           </Box>
@@ -261,6 +361,40 @@ export default function Students() {
               borderRadius: '12px'
             }}
           >
+            {(filterType === 'withAchievements' || mainCategoryFilter !== "All") && (
+              <Box sx={{ mb: 2, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                {filterType === 'withAchievements' && (
+                  <Chip
+                    icon={<Award className="w-4 h-4" />}
+                    label="Showing only students with approved achievements"
+                    onDelete={() => setFilterType(null)}
+                    sx={{
+                      backgroundColor: '#EEF2FF',
+                      color: '#6366F1',
+                      fontWeight: 600,
+                      '& .MuiChip-deleteIcon': {
+                        color: '#6366F1'
+                      }
+                    }}
+                  />
+                )}
+                {mainCategoryFilter !== "All" && (
+                  <Chip
+                    icon={<Filter className="w-4 h-4" />}
+                    label={`Category: ${mainCategoryFilter}`}
+                    onDelete={() => setMainCategoryFilter("All")}
+                    sx={{
+                      backgroundColor: '#FEF3C7',
+                      color: '#D97706',
+                      fontWeight: 600,
+                      '& .MuiChip-deleteIcon': {
+                        color: '#D97706'
+                      }
+                    }}
+                  />
+                )}
+              </Box>
+            )}
             <Grid container spacing={2} alignItems="center">
               <Grid item xs={12} md={6}>
                 <TextField
@@ -282,7 +416,7 @@ export default function Students() {
                   }}
                 />
               </Grid>
-              <Grid item xs={12} md={2.5}>
+              <Grid item xs={12} md={2}>
                 <TextField
                   fullWidth
                   select
@@ -300,7 +434,27 @@ export default function Students() {
                   ))}
                 </TextField>
               </Grid>
-              <Grid item xs={12} md={2}>
+              <Grid item xs={12} md={1.5}>
+                <TextField
+                  fullWidth
+                  select
+                  label="Year"
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(e.target.value)}
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
+                      borderRadius: '8px',
+                    }
+                  }}
+                >
+                  {years.map((year) => (
+                    <MenuItem key={year} value={year}>
+                      {year === "All" ? "All" : `Year ${year}`}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </Grid>
+              <Grid item xs={12} md={1.5}>
                 <TextField
                   fullWidth
                   select
@@ -313,12 +467,50 @@ export default function Students() {
                     }
                   }}
                 >
-                  {sections.map((section) => (
-                    <MenuItem key={section} value={section}>{section}</MenuItem>
+                  {sections.map((section) => {
+                    const sectionCount = section === "All" 
+                      ? students.filter(s => {
+                          const matchesDept = selectedDepartment === "All" || s.department === selectedDepartment;
+                          const matchesAchievementFilter = filterType === 'withAchievements' 
+                            ? (s.achievements && s.achievements.filter(a => a.status === 'approved').length > 0)
+                            : true;
+                          return matchesDept && matchesAchievementFilter;
+                        }).length
+                      : students.filter(s => {
+                          const matchesDept = selectedDepartment === "All" || s.department === selectedDepartment;
+                          const matchesSection = s.section === section;
+                          const matchesAchievementFilter = filterType === 'withAchievements' 
+                            ? (s.achievements && s.achievements.filter(a => a.status === 'approved').length > 0)
+                            : true;
+                          return matchesDept && matchesSection && matchesAchievementFilter;
+                        }).length;
+                    return (
+                      <MenuItem key={section} value={section}>
+                        {section === "All" ? "All" : section} {sectionCount > 0 ? `(${sectionCount})` : ""}
+                      </MenuItem>
+                    );
+                  })}
+                </TextField>
+              </Grid>
+              <Grid item xs={12} md={2}>
+                <TextField
+                  fullWidth
+                  select
+                  label="Category"
+                  value={mainCategoryFilter}
+                  onChange={(e) => setMainCategoryFilter(e.target.value)}
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
+                      borderRadius: '8px',
+                    }
+                  }}
+                >
+                  {achievementCategories.map((category) => (
+                    <MenuItem key={category} value={category}>{category}</MenuItem>
                   ))}
                 </TextField>
               </Grid>
-              <Grid item xs={12} md={2.5}>
+              <Grid item xs={12} md={2}>
                 <Box className="flex gap-2">
                   <Button
                     fullWidth
@@ -414,7 +606,7 @@ export default function Students() {
                       {/* Avatar and Name */}
                       <Box className="flex flex-col items-center mb-3">
                         <Avatar
-                          src={student.profilePicUrl ? `http://localhost:5000${student.profilePicUrl}` : undefined}
+                          src={student.profilePicUrl ? getFileUrl(student.profilePicUrl) : undefined}
                           sx={{
                             width: 80,
                             height: 80,
@@ -532,7 +724,7 @@ export default function Students() {
                       <TableCell>
                         <Box className="flex items-center gap-3">
                           <Avatar
-                            src={student.profilePicUrl ? `http://localhost:5000${student.profilePicUrl}` : undefined}
+                            src={student.profilePicUrl ? getFileUrl(student.profilePicUrl) : undefined}
                             sx={{
                               width: 40,
                               height: 40,
@@ -610,7 +802,7 @@ export default function Students() {
                   {/* Student Info */}
                   <Box className="flex items-center gap-4 mb-4">
                     <Avatar
-                      src={selectedStudent.profilePicUrl ? `http://localhost:5000${selectedStudent.profilePicUrl}` : undefined}
+                      src={selectedStudent.profilePicUrl ? getFileUrl(selectedStudent.profilePicUrl) : undefined}
                       sx={{
                         width: 100,
                         height: 100,
@@ -667,9 +859,35 @@ export default function Students() {
                   <Typography variant="h6" sx={{ fontWeight: 600, color: '#1F2937', mb: 2 }}>
                     Achievements & Certificates
                   </Typography>
+                  
+                  {/* Category Filter */}
+                  <Box sx={{ mb: 2 }}>
+                    <Typography variant="body2" sx={{ mb: 1, fontWeight: 600, color: '#6B7280' }}>Filter by Category:</Typography>
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                      {achievementCategories.map((cat) => (
+                        <Chip
+                          key={cat}
+                          label={cat}
+                          onClick={() => setAchievementCategoryFilter(cat)}
+                          color={achievementCategoryFilter === cat ? "primary" : "default"}
+                          variant={achievementCategoryFilter === cat ? "filled" : "outlined"}
+                          size="small"
+                          sx={{
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            '&:hover': {
+                              backgroundColor: achievementCategoryFilter === cat ? '#4F46E5' : 'rgba(99, 102, 241, 0.1)'
+                            }
+                          }}
+                        />
+                      ))}
+                    </Box>
+                  </Box>
+
                   {selectedStudent.achievements && selectedStudent.achievements.length > 0 ? (
                     <List sx={{ maxHeight: 300, overflow: 'auto' }}>
-                      {selectedStudent.achievements.map((achievement, idx) => (
+                      {getFilteredAchievements(selectedStudent.achievements).length > 0 ? (
+                        getFilteredAchievements(selectedStudent.achievements).map((achievement, idx) => (
                         <ListItem 
                           key={idx}
                           sx={{
@@ -690,7 +908,16 @@ export default function Students() {
                                 <Typography variant="body2" sx={{ color: '#6B7280', mb: 0.5 }}>
                                   {achievement.description}
                                 </Typography>
-                                <Box className="flex gap-2 items-center">
+                                <Box className="flex gap-2 items-center" sx={{ flexWrap: 'wrap' }}>
+                                  <Chip 
+                                    label={achievement.category || "Uncategorized"}
+                                    size="small"
+                                    sx={{
+                                      backgroundColor: '#6366F1',
+                                      color: 'white',
+                                      fontWeight: 600
+                                    }}
+                                  />
                                   <Chip 
                                     label={achievement.status}
                                     size="small"
@@ -730,7 +957,12 @@ export default function Students() {
                             }
                           />
                         </ListItem>
-                      ))}
+                        ))
+                      ) : (
+                        <Typography variant="body2" sx={{ color: '#9CA3AF', textAlign: 'center', py: 3 }}>
+                          No achievements found for "{achievementCategoryFilter}" category
+                        </Typography>
+                      )}
                     </List>
                   ) : (
                     <Typography variant="body2" sx={{ color: '#9CA3AF', textAlign: 'center', py: 3 }}>

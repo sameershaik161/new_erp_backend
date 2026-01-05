@@ -11,7 +11,14 @@ const socialSchema = new mongoose.Schema({
 const userSchema = new mongoose.Schema({
   name: { type: String, required: true },
   rollNumber: { type: String, required: true, unique: true },
-  email: { type: String, required: true, unique: true },
+  email: { 
+    type: String, 
+    required: true, 
+    unique: true,
+    lowercase: true,
+    trim: true,
+    match: [/^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/, 'Please enter a valid email address']
+  },
   passwordHash: { type: String, required: true },
   department: { 
     type: String, 
@@ -25,6 +32,7 @@ const userSchema = new mongoose.Schema({
   },
   year: { type: String, enum: ["I","II","III","IV"], required: true },
   profilePicUrl: { type: String, default: "" },
+  bannerUrl: { type: String, default: "" },
   resumeUrl: { type: String, default: "" },
   socialLinks: socialSchema,
   totalPoints: { type: Number, default: 0 },

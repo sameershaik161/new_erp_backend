@@ -1,22 +1,35 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import axios from "../../api/axiosInstance";
 import { Container, Typography, Paper, Button, Stack, TextField, Box, Chip, CircularProgress, Tabs, Tab, Collapse, Alert, LinearProgress, Divider } from "@mui/material";
 import { toast } from "react-toastify";
 import { Psychology, TipsAndUpdates } from "@mui/icons-material";
+import { getFileUrl } from "../../config/api";
 
 export default function ManageAchievements() {
+  const location = useLocation();
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState(location.state?.filterStatus === 'pending' ? 0 : 0);
   const [pointsInput, setPointsInput] = useState({});
   const [aiAnalysis, setAiAnalysis] = useState({});
   const [analyzingId, setAnalyzingId] = useState(null);
+  const [categoryFilter, setCategoryFilter] = useState("All");
+
+  const categories = [
+    "All",
+    "Academic Certifications",
+    "Sports Competition Certification",
+    "Cultural Certification",
+    "Co-ordinator Certificates"
+  ];
 
   const loadData = async () => {
     try {
       setLoading(true);
       const status = tab === 0 ? "pending" : tab === 1 ? "approved" : "rejected";
-      const res = await axios.get(`/admin/achievements?status=${status}`);
+      const categoryParam = categoryFilter !== "All" ? `&category=${encodeURIComponent(categoryFilter)}` : "";
+      const res = await axios.get(`/admin/achievements?status=${status}${categoryParam}`);
       setList(res.data);
     } catch (err) {
       console.error("Failed to load achievements:", err);
@@ -26,7 +39,7 @@ export default function ManageAchievements() {
     }
   };
 
-  useEffect(() => { loadData(); }, [tab]);
+  useEffect(() => { loadData(); }, [tab, categoryFilter]);
 
   const approve = async (id) => {
     const points = pointsInput[id] || 50;
@@ -83,11 +96,28 @@ export default function ManageAchievements() {
     <Container sx={{ mt: 4 }}>
       <Typography variant="h5" gutterBottom>Manage Achievements</Typography>
       
-      <Tabs value={tab} onChange={(e, v) => setTab(v)} sx={{ mb: 3 }}>
+      <Tabs value={tab} onChange={(e, v) => setTab(v)} sx={{ mb: 2 }}>
         <Tab label="Pending" />
         <Tab label="Approved" />
         <Tab label="Rejected" />
       </Tabs>
+
+      {/* Category Filter */}
+      <Box sx={{ mb: 3 }}>
+        <Typography variant="body2" sx={{ mb: 1, fontWeight: 600 }}>Filter by Category:</Typography>
+        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+          {categories.map((cat) => (
+            <Chip
+              key={cat}
+              label={cat}
+              onClick={() => setCategoryFilter(cat)}
+              color={categoryFilter === cat ? "primary" : "default"}
+              variant={categoryFilter === cat ? "filled" : "outlined"}
+              sx={{ mb: 1 }}
+            />
+          ))}
+        </Stack>
+      </Box>
 
       {loading ? (
         <Box sx={{ textAlign: "center", mt: 4 }}>
@@ -123,7 +153,7 @@ export default function ManageAchievements() {
                     {a.proofFiles.map((file, idx) => (
                       <a 
                         key={idx}
-                        href={`http://localhost:5000${file}`} 
+                        href={getFileUrl(file)} 
                         target="_blank" 
                         rel="noopener noreferrer"
                         style={{ marginRight: '12px', display: 'inline-block', marginTop: '4px' }}

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import axios from "../../api/axiosInstance";
-import { Container, Typography, Avatar, Button, Box, CircularProgress, Paper, Divider, Card, Grid, Chip, IconButton, LinearProgress, Tab, Tabs, Badge, Skeleton } from "@mui/material";
+import { Container, Typography, Avatar, Button, Box, CircularProgress, Paper, Divider, Card, Grid, Chip, IconButton, LinearProgress, Tab, Tabs, Badge, Skeleton, Dialog, DialogTitle, DialogContent, DialogActions, TextField } from "@mui/material";
 import { toast } from "react-toastify";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -11,11 +11,13 @@ import {
   TrendingUp, Target, Zap, Shield, CheckCircle, Clock,
   Medal, Plus
 } from "lucide-react";
+import { getFileUrl } from "../../config/api";
 
 export default function Profile() {
   const navigate = useNavigate();
   const [profile, setProfile] = useState(null);
   const [file, setFile] = useState(null);
+  const [banner, setBanner] = useState(null);
   const [resume, setResume] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -28,24 +30,62 @@ export default function Profile() {
     completionRate: 0,
     badges: 0
   });
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [editFormData, setEditFormData] = useState({
+    name: "",
+    socialLinks: {
+      leetcode: "",
+      linkedin: "",
+      codechef: "",
+      github: "",
+      portfolio: ""
+    }
+  });
+  const [updatingProfile, setUpdatingProfile] = useState(false);
 
   const fetchProfile = async () => {
     try {
-      const res = await axios.get("/auth/me");
-      setProfile(res.data);
+      const [profileRes, achievementsRes, rankRes] = await Promise.all([
+        axios.get("/auth/me"),
+        axios.get("/achievements/me").catch((err) => {
+          console.log("Achievements fetch error:", err.response?.data);
+          return { data: [] };
+        }),
+        axios.get("/auth/my-rank").catch((err) => {
+          console.log("Rank fetch error:", err.response?.data);
+          return { data: { rank: 0 } };
+        })
+      ]);
+      setProfile(profileRes.data);
       
-      // Mock stats (would come from API)
+      // Calculate stats from actual data
+      const approved = achievementsRes.data.filter(a => a.status === 'approved');
       setStats({
-        achievements: Math.floor(Math.random() * 20) + 5,
-        rank: Math.floor(Math.random() * 10) + 1,
-        completionRate: 85,
-        badges: Math.floor(Math.random() * 5) + 1
+        achievements: achievementsRes.data.length,
+        rank: rankRes.data.rank || 0,
+        completionRate: achievementsRes.data.length > 0 
+          ? Math.round((approved.length / achievementsRes.data.length) * 100)
+          : 0,
+        badges: Math.floor(approved.length / 5) // Badge per 5 achievements
+      });
+      
+      // Initialize edit form data with current profile
+      setEditFormData({
+        name: profileRes.data.name || "",
+        socialLinks: profileRes.data.socialLinks || {
+          leetcode: "",
+          linkedin: "",
+          codechef: "",
+          github: "",
+          portfolio: ""
+        }
       });
       
       setLoading(false);
     } catch (err) {
       console.error("Failed to fetch profile:", err);
-      toast.error("Failed to load profile");
+      console.error("Error details:", err.response?.data || err.message);
+      toast.error(err.response?.data?.message || "Failed to load profile");
       setLoading(false);
     }
   };
@@ -83,18 +123,64 @@ export default function Profile() {
       toast.error("Please select a file first");
       return;
     }
+    
+    console.log("Uploading profile picture:", file.name, file.type, file.size);
+    
     try {
       setUploading(true);
       const fd = new FormData();
       fd.append("profilePic", file);
-      const res = await axios.post("/auth/upload-profile", fd);
+      
+      console.log("FormData created, sending request...");
+      const res = await axios.post("/auth/upload-profile", fd, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
+      });
+      
+      console.log("Upload response:", res.data);
       toast.success(res.data.message || "Profile picture updated!");
       setFile(null);
       // Refresh profile data
       await fetchProfile();
     } catch (err) {
       console.error("Upload failed:", err);
+      console.error("Error details:", err.response?.data);
       toast.error(err.response?.data?.message || "Upload failed");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleBanner = async () => {
+    if (!banner) {
+      toast.error("Please select a banner image first");
+      return;
+    }
+    
+    console.log("Uploading banner:", banner.name, banner.type, banner.size);
+    
+    try {
+      setUploading(true);
+      const fd = new FormData();
+      fd.append("banner", banner);
+      
+      console.log("FormData created, sending request...");
+      const res = await axios.post("/auth/upload-banner", fd, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
+      });
+      
+      console.log("Upload response:", res.data);
+      toast.success(res.data.message || "Banner updated!");
+      setBanner(null);
+      // Refresh profile data
+      await fetchProfile();
+    } catch (err) {
+      console.error("Upload failed:", err);
+      console.error("Error details:", err.response?.data);
+      toast.error(err.response?.data?.message || "Banner upload failed");
     } finally {
       setUploading(false);
     }
@@ -119,6 +205,48 @@ export default function Profile() {
       toast.error(err.response?.data?.message || "Upload failed");
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleOpenEditDialog = () => {
+    setEditFormData({
+      name: profile.name || "",
+      socialLinks: profile.socialLinks || {
+        leetcode: "",
+        linkedin: "",
+        codechef: "",
+        github: "",
+        portfolio: ""
+      }
+    });
+    setEditDialogOpen(true);
+  };
+
+  const handleUpdateProfile = async () => {
+    try {
+      setUpdatingProfile(true);
+      
+      // Validate name
+      if (!editFormData.name || editFormData.name.trim().length < 2) {
+        toast.error("Name must be at least 2 characters long");
+        return;
+      }
+      
+      const res = await axios.put("/auth/update-profile", {
+        name: editFormData.name.trim(),
+        socialLinks: editFormData.socialLinks
+      });
+      
+      toast.success(res.data.message || "Profile updated successfully!");
+      setEditDialogOpen(false);
+      
+      // Refresh profile data
+      await fetchProfile();
+    } catch (err) {
+      console.error("Update failed:", err);
+      toast.error(err.response?.data?.message || "Failed to update profile");
+    } finally {
+      setUpdatingProfile(false);
     }
   };
 
@@ -149,8 +277,66 @@ export default function Profile() {
   return (
     <Box sx={{ minHeight: '100vh', backgroundColor: '#F9FAFB' }}>
       {/* Hero Section with Cover */}
-      <Box sx={{ position: 'relative', height: '16rem', backgroundColor: '#6366F1' }}>
-        <Container maxWidth="lg" className="relative h-full">
+      <Box sx={{ 
+        position: 'relative', 
+        height: '16rem', 
+        backgroundColor: '#6366F1',
+        backgroundImage: profile.bannerUrl ? `url(${getFileUrl(profile.bannerUrl)})` : 'linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)',
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        '&::before': {
+          content: '""',
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.3)',
+          zIndex: 0
+        }
+      }}>
+        {/* Banner Upload Button */}
+        <IconButton
+          component="label"
+          sx={{
+            position: 'absolute',
+            top: 16,
+            right: 16,
+            backgroundColor: 'rgba(255, 255, 255, 0.9)',
+            '&:hover': {
+              backgroundColor: 'white'
+            },
+            zIndex: 10
+          }}
+        >
+          <Camera className="w-5 h-5" />
+          <input
+            hidden
+            type="file"
+            accept="image/*"
+            onChange={(e) => setBanner(e.target.files[0])}
+          />
+        </IconButton>
+        {banner && (
+          <Box sx={{ position: 'absolute', top: 16, right: 80, display: 'flex', gap: 1, zIndex: 10 }}>
+            <IconButton
+              size="small"
+              onClick={handleBanner}
+              disabled={uploading}
+              sx={{ backgroundColor: 'rgba(34, 197, 94, 0.9)', color: 'white', '&:hover': { backgroundColor: 'rgba(34, 197, 94, 1)' } }}
+            >
+              <Save className="w-4 h-4" />
+            </IconButton>
+            <IconButton
+              size="small"
+              onClick={() => setBanner(null)}
+              sx={{ backgroundColor: 'rgba(239, 68, 68, 0.9)', color: 'white', '&:hover': { backgroundColor: 'rgba(239, 68, 68, 1)' } }}
+            >
+              <X className="w-4 h-4" />
+            </IconButton>
+          </Box>
+        )}
+        <Container maxWidth="lg" sx={{ position: 'relative', height: '100%', zIndex: 1 }}>
           <Box className="absolute bottom-0 left-0 right-0 transform translate-y-1/2">
             <Box className="flex flex-col md:flex-row items-center md:items-end gap-6">
               {/* Avatar */}
@@ -177,7 +363,7 @@ export default function Profile() {
                   }
                 >
                   <Avatar
-                    src={profile.profilePicUrl ? `http://localhost:5000${profile.profilePicUrl}` : undefined}
+                    src={profile.profilePicUrl ? getFileUrl(profile.profilePicUrl) : undefined}
                     sx={{ 
                       width: 128, 
                       height: 128, 
@@ -214,13 +400,28 @@ export default function Profile() {
 
               {/* Name and Info */}
               <Box className="flex-1 text-center md:text-left pb-6 bg-white rounded-xl px-6 py-4 shadow-xl">
-                <Typography 
-                  variant="h4" 
-                  className="font-bold text-gray-900 mb-1"
-                  sx={{ fontFamily: 'Poppins' }}
-                >
-                  {profile.name}
-                </Typography>
+                <Box className="flex items-center gap-2 mb-1">
+                  <Typography 
+                    variant="h4" 
+                    className="font-bold text-gray-900"
+                    sx={{ fontFamily: 'Poppins' }}
+                  >
+                    {profile.name}
+                  </Typography>
+                  <IconButton 
+                    onClick={handleOpenEditDialog}
+                    size="small"
+                    sx={{ 
+                      ml: 1,
+                      backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                      '&:hover': {
+                        backgroundColor: 'rgba(99, 102, 241, 0.2)'
+                      }
+                    }}
+                  >
+                    <Edit2 className="w-4 h-4 text-indigo-600" />
+                  </IconButton>
+                </Box>
                 <Box className="flex flex-wrap items-center gap-3 text-gray-600">
                   <Box className="flex items-center gap-1">
                     <Mail className="w-4 h-4" />
@@ -268,6 +469,13 @@ export default function Profile() {
                 >
                   <Card 
                     elevation={0}
+                    onClick={() => {
+                      if (stat.title === "Your Rank") {
+                        navigate("/leaderboard");
+                      } else if (stat.title === "Achievements") {
+                        navigate("/dashboard");
+                      }
+                    }}
                     sx={{
                       p: 3,
                       textAlign: 'center',
@@ -275,6 +483,7 @@ export default function Profile() {
                       border: '1px solid #E5E7EB',
                       borderRadius: '12px',
                       transition: 'all 0.3s ease',
+                      cursor: stat.title === "Your Rank" || stat.title === "Achievements" ? 'pointer' : 'default',
                       '&:hover': {
                         boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)'
                       }
@@ -444,7 +653,7 @@ export default function Profile() {
                         </Box>
                       </Box>
                       <Button
-                        href={`http://localhost:5000${profile.resumeUrl}`}
+                        href={getFileUrl(profile.resumeUrl)}
                         target="_blank"
                         variant="contained"
                         startIcon={<Download className="w-4 h-4" />}
@@ -507,6 +716,108 @@ export default function Profile() {
           </Card>
         </motion.div>
       </Container>
+
+      {/* Edit Profile Dialog */}
+      <Dialog 
+        open={editDialogOpen} 
+        onClose={() => setEditDialogOpen(false)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle>
+          <Box className="flex items-center justify-between">
+            <Typography variant="h6">Edit Profile</Typography>
+            <IconButton onClick={() => setEditDialogOpen(false)}>
+              <X className="w-5 h-5" />
+            </IconButton>
+          </Box>
+        </DialogTitle>
+        <DialogContent>
+          <Box className="space-y-4 mt-4">
+            {/* Name Field */}
+            <TextField
+              fullWidth
+              label="Full Name"
+              value={editFormData.name}
+              onChange={(e) => setEditFormData({...editFormData, name: e.target.value})}
+              required
+              helperText="Enter your full name (minimum 2 characters)"
+            />
+            
+            {/* Social Links Section */}
+            <Typography variant="subtitle1" className="font-semibold mt-4">
+              Social Links (Optional)
+            </Typography>
+            
+            <TextField
+              fullWidth
+              label="GitHub"
+              value={editFormData.socialLinks?.github || ""}
+              onChange={(e) => setEditFormData({
+                ...editFormData, 
+                socialLinks: {...editFormData.socialLinks, github: e.target.value}
+              })}
+              placeholder="https://github.com/username"
+            />
+            
+            <TextField
+              fullWidth
+              label="LinkedIn"
+              value={editFormData.socialLinks?.linkedin || ""}
+              onChange={(e) => setEditFormData({
+                ...editFormData,
+                socialLinks: {...editFormData.socialLinks, linkedin: e.target.value}
+              })}
+              placeholder="https://linkedin.com/in/username"
+            />
+            
+            <TextField
+              fullWidth
+              label="LeetCode"
+              value={editFormData.socialLinks?.leetcode || ""}
+              onChange={(e) => setEditFormData({
+                ...editFormData,
+                socialLinks: {...editFormData.socialLinks, leetcode: e.target.value}
+              })}
+              placeholder="https://leetcode.com/username"
+            />
+            
+            <TextField
+              fullWidth
+              label="CodeChef"
+              value={editFormData.socialLinks?.codechef || ""}
+              onChange={(e) => setEditFormData({
+                ...editFormData,
+                socialLinks: {...editFormData.socialLinks, codechef: e.target.value}
+              })}
+              placeholder="https://www.codechef.com/users/username"
+            />
+            
+            <TextField
+              fullWidth
+              label="Portfolio Website"
+              value={editFormData.socialLinks?.portfolio || ""}
+              onChange={(e) => setEditFormData({
+                ...editFormData,
+                socialLinks: {...editFormData.socialLinks, portfolio: e.target.value}
+              })}
+              placeholder="https://yourportfolio.com"
+            />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditDialogOpen(false)} color="inherit">
+            Cancel
+          </Button>
+          <Button 
+            onClick={handleUpdateProfile} 
+            variant="contained"
+            disabled={updatingProfile}
+          >
+            {updatingProfile ? "Updating..." : "Save Changes"}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }
