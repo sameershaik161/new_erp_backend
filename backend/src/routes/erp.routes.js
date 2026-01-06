@@ -1,9 +1,11 @@
 import express from "express";
 import authStudent from "../middlewares/authStudent.js";
 import authAdmin from "../middlewares/authAdmin.js";
+import upload from "../middlewares/multerS3Upload.js";
 import { 
   getMyERP, 
   updateERP, 
+  updatePersonalInfo,
   submitERP,
   getAllERPs,
   getStudentERP,
@@ -16,6 +18,11 @@ const router = express.Router();
 // Student routes
 router.get("/my-erp", authStudent, getMyERP);
 router.put("/my-erp", authStudent, updateERP);
+router.put("/personal-info", authStudent, upload.fields([
+  { name: 'scholarshipProof', maxCount: 1 },
+  { name: 'tenthProof', maxCount: 1 },
+  { name: 'intermediateProof', maxCount: 1 }
+]), updatePersonalInfo);
 router.post("/my-erp/submit", authStudent, submitERP);
 
 // Admin routes

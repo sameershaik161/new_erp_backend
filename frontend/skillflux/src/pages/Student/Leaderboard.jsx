@@ -8,7 +8,7 @@ import { useAuth } from "../../context/AuthContext";
 import { getFileUrl } from "../../config/api";
 
 export default function Leaderboard() {
-  const { user } = useAuth();
+  const { user, loading: authLoading, refreshUser } = useAuth();
   const [leaderboard, setLeaderboard] = useState([]);
   const [loading, setLoading] = useState(true);
   const [myRank, setMyRank] = useState(null);
@@ -16,11 +16,55 @@ export default function Leaderboard() {
   const fetchLeaderboard = async () => {
     try {
       setLoading(true);
+      console.log("Leaderboard: User object full:", user);
+      console.log("Leaderboard: User year specifically:", user?.year);
+      console.log("Leaderboard: User department specifically:", user?.department);
+      console.log("Leaderboard: User keys:", user ? Object.keys(user) : 'no user');
+      
+      // Must have user year for proper filtering
+      if (!user?.year) {
+        console.warn("Leaderboard: Cannot fetch leaderboard - user year not available");
+        setLeaderboard([]);
+        setMyRank(null);
+        return;
+      }
+      
+      // Create query parameters to filter by user's year (REQUIRED)
+      const params = {
+        year: user.year // Always include year for proper filtering
+      };
+      console.log("Leaderboard: Filtering by year:", user.year);
+      
+      if (user?.department) {
+        params.department = user.department;
+        console.log("Leaderboard: Filtering by department:", user.department);
+      }
+      
+      console.log("Leaderboard: API params:", params);
+      console.log("Leaderboard: User object:", { year: user?.year, department: user?.department, name: user?.name });
+      console.log("Leaderboard: Making API call to /auth/leaderboard with params:", params);
+      
       const [leaderboardRes, rankRes] = await Promise.all([
-        axios.get("/auth/leaderboard"),
-        axios.get("/auth/my-rank")
+        axios.get("/auth/leaderboard", { params }),
+        axios.get("/auth/my-rank", { params })
       ]);
       console.log("Leaderboard data:", leaderboardRes.data);
+      console.log("Leaderboard: Total students found:", leaderboardRes.data.length);
+      console.log("Leaderboard: Sample students received:", leaderboardRes.data.slice(0, 3).map(s => ({
+        name: s.name,
+        year: s.year,
+        section: s.section,
+        points: s.totalPoints
+      })));
+      
+      // Verify all students are from the same year
+      const uniqueYears = [...new Set(leaderboardRes.data.map(s => s.year))];
+      if (uniqueYears.length > 1) {
+        console.error("Leaderboard: ERROR - Leaderboard contains students from multiple years:", uniqueYears);
+      } else {
+        console.log("Leaderboard: ✅ All students are from year:", uniqueYears[0]);
+      }
+      
       console.log("Rank data:", rankRes.data);
       setLeaderboard(leaderboardRes.data || []);
       setMyRank(rankRes.data);
@@ -33,8 +77,28 @@ export default function Leaderboard() {
   };
 
   useEffect(() => {
-    fetchLeaderboard();
-  }, []);
+    console.log("Leaderboard: useEffect triggered - user:", {
+      exists: !!user,
+      name: user?.name,
+      year: user?.year,
+      department: user?.department,
+      hasYear: !!user?.year,
+      authLoading: authLoading
+    });
+    
+    // Fetch leaderboard when component mounts or user changes
+    // Only proceed if user is loaded and auth is not loading
+    if (user && user.year && !authLoading) {
+      console.log("Leaderboard useEffect triggered with user:", user);
+      fetchLeaderboard();
+    } else if (user && !user.year && !authLoading) {
+      console.warn("Leaderboard: User object missing year field:", user);
+      // Still try to fetch without filters as fallback
+      fetchLeaderboard();
+    } else if (!user && !authLoading) {
+      console.warn("Leaderboard: No user data available after auth loading completed");
+    }
+  }, [user, authLoading]); // Add authLoading as dependency
 
   const getRankBadge = (rank) => {
     if (rank === 1) return { color: "gold", icon: <Crown className="w-4 h-4" /> };
@@ -78,9 +142,23 @@ export default function Leaderboard() {
                   <Trophy className="w-8 h-8 text-white" />
                 </Box>
                 Leaderboard
+                {user?.year && (
+                  <Chip 
+                    label={`${user.year} Year`} 
+                    sx={{ 
+                      bgcolor: '#EFF6FF', 
+                      color: '#1D4ED8',
+                      fontWeight: 600,
+                      fontSize: '0.875rem'
+                    }} 
+                  />
+                )}
               </Typography>
               <Typography variant="body1" sx={{ color: '#6B7280' }}>
-                Top performing students ranked by total points
+                {user?.year 
+                  ? `Top performing students in ${user.year} year ${user?.department ? `• ${user.department} department` : ''} ranked by total points`
+                  : 'Top performing students ranked by total points'
+                }
               </Typography>
             </Box>
             
@@ -109,8 +187,11 @@ export default function Leaderboard() {
                       <Typography variant="h2" className="font-bold mb-1">
                         #{myRank.rank}
                       </Typography>
-                      <Typography variant="body2">Your Rank</Typography>
-                    </Box>
+                      <Typography variant="body2">Your Rank</Typography>                      {user?.year && (
+                        <Typography variant="caption" sx={{ opacity: 0.8 }}>
+                          in {user.year} Year
+                        </Typography>
+                      )}                    </Box>
                   </Grid>
                   <Grid item xs={12} md={3}>
                     <Box className="text-center">
@@ -146,7 +227,38 @@ export default function Leaderboard() {
             <Typography variant="h6" gutterBottom className="flex items-center gap-2">
               <Trophy className="w-5 h-5" />
               Top Students by Points
+              {user?.year && (
+                <Chip 
+                  label={`Filtered by ${user.year} Year`} 
+                  size="small"
+                  sx={{ bgcolor: '#DBEAFE', color: '#1E40AF', fontWeight: 600 }}
+                />
+              )}
             </Typography>
+            
+            {!user?.year && (
+              <Box sx={{ mb: 2, p: 2, bgcolor: '#FEF2F2', borderRadius: 1, border: '1px solid #F87171' }}>
+                <Typography variant="body2" sx={{ color: '#B91C1C', fontWeight: 500, mb: 2 }}>
+                  ❌ Unable to load leaderboard - your year information is not available. Please update your profile.
+                </Typography>
+                <Button 
+                  size="small" 
+                  variant="contained" 
+                  onClick={async () => {
+                    try {
+                      await refreshUser();
+                      toast.success("User data refreshed");
+                    } catch (err) {
+                      toast.error("Failed to refresh user data");
+                    }
+                  }}
+                  sx={{ bgcolor: '#DC2626', '&:hover': { bgcolor: '#B91C1C' } }}
+                >
+                  Refresh User Data
+                </Button>
+              </Box>
+            )}
+            
             {leaderboard && leaderboard.length > 0 ? (
               <Table>
                 <TableHead>

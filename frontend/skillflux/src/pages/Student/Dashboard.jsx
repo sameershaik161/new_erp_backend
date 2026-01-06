@@ -10,13 +10,15 @@ import { useAuth } from "../../context/AuthContext";
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, loading: authLoading, refreshUser } = useAuth();
   const [achievements, setAchievements] = useState(null);
   const [loading, setLoading] = useState(true);
   const [statsLoading, setStatsLoading] = useState(true);
   const [tab, setTab] = useState(0);
   const [activities, setActivities] = useState([]);
   const [activitiesLoading, setActivitiesLoading] = useState(true);
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(true);
   const [stats, setStats] = useState({
     totalPoints: 0,
     rank: 0,
@@ -25,6 +27,62 @@ export default function Dashboard() {
     approvedCount: 0,
     monthlyGrowth: 0
   });
+
+  const fetchLeaderboard = async () => {
+    try {
+      setLeaderboardLoading(true);
+      console.log("Dashboard: User object full:", user);
+      console.log("Dashboard: User year specifically:", user?.year);
+      console.log("Dashboard: User department specifically:", user?.department);
+      console.log("Dashboard: User keys:", user ? Object.keys(user) : 'no user');
+      
+      // Must have user year for proper filtering
+      if (!user?.year) {
+        console.warn("Dashboard: Cannot fetch leaderboard - user year not available");
+        setLeaderboard([]);
+        return;
+      }
+      
+      // Create query parameters to filter by user's year (REQUIRED)
+      const params = {
+        year: user.year // Always include year for proper filtering
+      };
+      console.log("Dashboard: Filtering leaderboard by year:", user.year);
+      
+      if (user?.department) {
+        params.department = user.department;
+        console.log("Dashboard: Filtering leaderboard by department:", user.department);
+      }
+      
+      console.log("Dashboard: Leaderboard API params:", params);
+      console.log("Dashboard: Making API call to /auth/leaderboard with params:", params);
+      
+      const res = await axios.get("/auth/leaderboard", { params });
+      console.log("Dashboard leaderboard response:", res.data);
+      console.log("Dashboard: Total students found:", res.data.length);
+      console.log("Dashboard: Sample students received:", res.data.slice(0, 3).map(s => ({
+        name: s.name,
+        year: s.year,
+        section: s.section,
+        points: s.totalPoints
+      })));
+      
+      // Verify all students are from the same year
+      const uniqueYears = [...new Set(res.data.map(s => s.year))];
+      if (uniqueYears.length > 1) {
+        console.error("Dashboard: ERROR - Leaderboard contains students from multiple years:", uniqueYears);
+      } else {
+        console.log("Dashboard: ✅ All students are from year:", uniqueYears[0]);
+      }
+      
+      setLeaderboard(res.data.slice(0, 5)); // Top 5 for dashboard
+    } catch (err) {
+      console.error("Failed to fetch leaderboard:", err);
+      toast.error("Failed to load leaderboard");
+    } finally {
+      setLeaderboardLoading(false);
+    }
+  };
 
   const fetchActivities = async () => {
     try {
@@ -41,19 +99,45 @@ export default function Dashboard() {
   const fetchAchievements = async () => {
     try {
       setLoading(true);
-      const [achievementsRes, rankRes] = await Promise.all([
-        axios.get("/achievements/me"),
-        axios.get("/auth/my-rank").catch(err => ({ data: { rank: 0 } }))
-      ]);
+      
+      // Get achievements first to calculate actual points
+      const achievementsRes = await axios.get("/achievements/me");
       setAchievements(achievementsRes.data);
       
-      // Calculate stats
+      // Calculate actual total points from approved achievements
       const approved = achievementsRes.data.filter(a => a.status === 'approved');
       const pending = achievementsRes.data.filter(a => a.status === 'pending');
-      const totalPoints = approved.reduce((sum, a) => sum + (a.points || 0), 0);
+      const calculatedTotalPoints = approved.reduce((sum, a) => sum + (a.points || 0), 0);
+      
+      console.log("Dashboard: Calculated points from achievements:", calculatedTotalPoints);
+      console.log("Dashboard: User totalPoints from context:", user?.totalPoints);
+      
+      // Get rank with proper year filtering and actual points
+      const rankParams = {};
+      if (user?.year) {
+        rankParams.year = user.year;
+        console.log("Dashboard: Fetching rank for year:", user.year);
+      }
+      if (user?.department) {
+        rankParams.department = user.department;
+      }
+      
+      const rankRes = await axios.get("/auth/my-rank", { params: rankParams })
+        .catch(err => {
+          console.error("Rank fetch failed:", err);
+          return { data: { rank: 0 } };
+        });
+      
+      console.log("Dashboard: Rank response:", rankRes.data);
+      
+      console.log("Dashboard: Points comparison:", {
+        userTotalPoints: user?.totalPoints || 0,
+        calculatedFromAchievements: calculatedTotalPoints,
+        difference: (user?.totalPoints || 0) - calculatedTotalPoints
+      });
       
       setStats({
-        totalPoints: user?.totalPoints || totalPoints,
+        totalPoints: user?.totalPoints || 0, // Use user's database totalPoints for consistency
         rank: rankRes.data.rank || 0,
         totalAchievements: achievementsRes.data.length,
         pendingCount: pending.length,
@@ -63,6 +147,7 @@ export default function Dashboard() {
       
       // Fetch activities after achievements load
       fetchActivities();
+      fetchLeaderboard();
     } catch (err) {
       console.error("Failed to fetch achievements:", err);
       toast.error("Failed to load achievements");
@@ -72,9 +157,40 @@ export default function Dashboard() {
     }
   };
 
+  // Refresh all data including user profile
+  const refreshAllData = async () => {
+    console.log("Dashboard: Refreshing all data...");
+    setStatsLoading(true);
+    
+    // First refresh user data from server
+    if (refreshUser) {
+      await refreshUser();
+      console.log("Dashboard: User data refreshed");
+    }
+    
+    // Then refresh achievements and stats
+    await fetchAchievements();
+    console.log("Dashboard: All data refreshed");
+  };
+
   useEffect(() => {
-    fetchAchievements();
-  }, []);
+    console.log("Dashboard: useEffect triggered - user:", {
+      exists: !!user,
+      name: user?.name,
+      year: user?.year,
+      department: user?.department,
+      hasYear: !!user?.year,
+      authLoading: authLoading
+    });
+    
+    // Only proceed if user is loaded and auth is not loading
+    if (user && !authLoading) {
+      console.log("Dashboard: useEffect triggered with user:", { year: user.year, name: user.name });
+      fetchAchievements();
+    } else if (!user && !authLoading) {
+      console.warn("Dashboard: No user data available after auth loading completed");
+    }
+  }, [user, authLoading]); // Add authLoading dependency
 
   const getFilteredAchievements = () => {
     if (!achievements) return [];
@@ -148,11 +264,12 @@ export default function Dashboard() {
             <Box className="flex gap-2 mt-4 md:mt-0">
               <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
                 <IconButton 
-                  onClick={fetchAchievements} 
+                  onClick={refreshAllData} 
                   disabled={loading}
                   className="bg-white shadow-lg hover:shadow-xl"
+                  title="Refresh all data including points"
                 >
-                  <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-5 h-5 ${loading || statsLoading ? 'animate-spin' : ''}`} />
                 </IconButton>
               </motion.div>
               
@@ -372,48 +489,120 @@ export default function Dashboard() {
               </Card>
             </Grid>
 
-            {/* Quick Actions & Activity Feed */}
+            {/* Leaderboard & Activity Feed */}
             <Grid item xs={12} lg={4}>
               <Box className="space-y-4">
-                {/* Quick Actions */}
+                {/* Leaderboard */}
                 <Card className="p-6 shadow-xl backdrop-blur-xl bg-white/90 border-0">
-                  <Box className="flex items-center gap-3 mb-4">
-                    <Box className="p-2 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg">
-                      <Zap className="w-5 h-5 text-white" />
-                    </Box>
-                    <Typography variant="h6" className="font-semibold">
-                      Quick Actions
-                    </Typography>
-                  </Box>
-                  <Box className="space-y-2">
-                    {[
-                      { label: "Add Achievement", icon: Plus, to: "/add", color: "from-blue-600 to-purple-600" },
-                      { label: "View Profile", icon: User, to: "/profile", color: "from-green-600 to-teal-600" },
-                      { label: "Update ERP", icon: FileText, to: "/update-erp", color: "from-orange-600 to-red-600" },
-                      { label: "Announcements", icon: Megaphone, to: "/announcements", color: "from-purple-600 to-pink-600" },
-                    ].map((action, index) => (
-                      <motion.div
-                        key={index}
-                        whileHover={{ x: 5 }}
-                        whileTap={{ scale: 0.98 }}
-                      >
-                        <Button
-                          fullWidth
-                          onClick={() => navigate(action.to)}
-                          className="justify-start text-left normal-case py-3 px-4 hover:bg-gray-50 rounded-xl"
-                          startIcon={
-                            <Box className={`p-2 bg-gradient-to-r ${action.color} rounded-lg`}>
-                              <action.icon className="w-4 h-4 text-white" />
-                            </Box>
-                          }
-                          endIcon={<ChevronRight className="w-4 h-4 text-gray-400" />}
-                        >
-                          <Typography className="flex-1 font-medium text-gray-700">
-                            {action.label}
+                  <Box className="flex items-center justify-between mb-4">
+                    <Box className="flex items-center gap-3">
+                      <Box className="p-2 bg-gradient-to-r from-yellow-400 to-orange-500 rounded-lg">
+                        <Trophy className="w-5 h-5 text-white" />
+                      </Box>
+                      <Box>
+                        <Typography variant="h6" className="font-semibold">
+                          Top Students
+                        </Typography>
+                        {user?.year && (
+                          <Typography variant="caption" className="text-gray-500">
+                            {user.year} Year • {user.department || 'All Departments'}
                           </Typography>
-                        </Button>
-                      </motion.div>
-                    ))}
+                        )}                      {!user?.year && (
+                        <Box>
+                          <Typography variant="caption" className="text-red-500 block mb-2">
+                            Year: Not Available (Debug: {JSON.stringify({hasUser: !!user, userKeys: user ? Object.keys(user) : 'none'})})
+                          </Typography>
+                          <Button 
+                            size="small" 
+                            variant="outlined" 
+                            onClick={async () => {
+                              try {
+                                await refreshUser();
+                                toast.success("User data refreshed");
+                              } catch (err) {
+                                toast.error("Failed to refresh user data");
+                              }
+                            }}
+                            className="text-xs"
+                          >
+                            Refresh User Data
+                          </Button>
+                        </Box>
+                      )}                      </Box>
+                    </Box>
+                    <Button
+                      size="small"
+                      onClick={() => navigate("/leaderboard")}
+                      className="text-xs"
+                    >
+                      View All
+                    </Button>
+                  </Box>
+                  <Box className="space-y-3">
+                    {leaderboardLoading ? (
+                      [1, 2, 3, 4, 5].map(i => (
+                        <Box key={i} className="flex items-center gap-3">
+                          <Skeleton variant="circular" width={32} height={32} />
+                          <Box className="flex-1">
+                            <Skeleton width="60%" />
+                            <Skeleton width="40%" />
+                          </Box>
+                          <Skeleton width="30px" />
+                        </Box>
+                      ))
+                    ) : leaderboard.length > 0 ? (
+                      leaderboard.map((student, index) => (
+                        <Box key={student._id} className="flex items-center gap-3 p-2 hover:bg-gray-50 rounded-lg cursor-pointer">
+                          <Box className="relative">
+                            <Avatar 
+                              src={student.profilePicUrl ? `/uploads/${student.profilePicUrl.replace('/uploads/', '')}` : undefined}
+                              sx={{ width: 32, height: 32 }}
+                            >
+                              {student.name?.[0]}
+                            </Avatar>
+                            <Box 
+                              className={`absolute -top-1 -right-1 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold text-white ${
+                                index === 0 ? 'bg-yellow-500' : index === 1 ? 'bg-gray-400' : index === 2 ? 'bg-orange-600' : 'bg-blue-500'
+                              }`}
+                            >
+                              {index + 1}
+                            </Box>
+                          </Box>
+                          <Box className="flex-1 min-w-0">
+                            <Typography variant="body2" className="font-medium text-gray-900 truncate">
+                              {student.name}
+                              {student._id === user?.id && (
+                                <Chip 
+                                  label="You" 
+                                  size="small" 
+                                  sx={{ ml: 1, height: 16, fontSize: '0.6rem', bgcolor: '#3B82F6', color: 'white' }}
+                                />
+                              )}
+                            </Typography>
+                            <Typography variant="caption" className="text-gray-500">
+                              {student.year} Year • {student.section}
+                            </Typography>
+                          </Box>
+                          <Box className="text-right">
+                            <Typography variant="body2" className="font-semibold text-blue-600">
+                              {student.totalPoints || 0}
+                            </Typography>
+                            <Typography variant="caption" className="text-gray-400">
+                              pts
+                            </Typography>
+                          </Box>
+                        </Box>
+                      ))
+                    ) : (
+                      <Box className="text-center py-4">
+                        <Typography variant="body2" className="text-gray-500">
+                          {!user?.year 
+                            ? "Unable to load leaderboard - year information not available" 
+                            : "No leaderboard data available for your year"
+                          }
+                        </Typography>
+                      </Box>
+                    )}
                   </Box>
                 </Card>
 

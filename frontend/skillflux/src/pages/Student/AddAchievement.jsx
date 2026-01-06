@@ -9,22 +9,66 @@ import achievementIllustration from "../../assets/achievement-illustration.svg";
 
 export default function AddAchievement() {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ title: "", description: "", category: "", level: "College", date: "" });
+  const [form, setForm] = useState({ 
+    title: "", 
+    achievementType: "",
+    description: "", 
+    category: "", 
+    subCategory: "",
+    dateOfIssue: "", 
+    organizedInstitute: "",
+    level: "",
+    award: ""
+  });
   const [files, setFiles] = useState([]);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    if (!form.title || !form.category || !form.date) {
+    console.log("Form data before validation:", form);
+    
+    if (!form.title || !form.achievementType || !form.category || !form.dateOfIssue || !form.organizedInstitute || !form.level) {
+      console.log("Validation failed. Missing fields:", {
+        title: !!form.title,
+        achievementType: !!form.achievementType,
+        category: !!form.category,
+        dateOfIssue: !!form.dateOfIssue,
+        organizedInstitute: !!form.organizedInstitute,
+        level: !!form.level
+      });
       toast.error("Please fill in all required fields");
+      return;
+    }
+
+    // Check if non-technical category requires sub-category
+    if (form.category === "Non-technical" && !form.subCategory) {
+      toast.error("Please select a sub-category for non-technical achievements");
+      return;
+    }
+
+    // Check if competition type requires award
+    if (form.achievementType === "Competition" && !form.award) {
+      toast.error("Please select an award for competition achievements");
       return;
     }
 
     try {
       setSubmitting(true);
       const fd = new FormData();
-      Object.entries(form).forEach(([k, v]) => fd.append(k, v));
+      
+      // Always append required fields
+      fd.append('title', form.title);
+      fd.append('achievementType', form.achievementType);
+      fd.append('category', form.category);
+      fd.append('dateOfIssue', form.dateOfIssue);
+      fd.append('organizedInstitute', form.organizedInstitute);
+      fd.append('level', form.level);
+      
+      // Append optional fields only if they have values
+      if (form.description) fd.append('description', form.description);
+      if (form.subCategory) fd.append('subCategory', form.subCategory);
+      if (form.award) fd.append('award', form.award);
       
       // Append multiple files
       files.forEach(file => {
@@ -35,7 +79,17 @@ export default function AddAchievement() {
       toast.success(res.data.message || "Achievement submitted successfully!");
       
       // Reset form
-      setForm({ title: "", description: "", category: "", level: "College", date: "" });
+      setForm({ 
+        title: "", 
+        achievementType: "",
+        description: "", 
+        category: "", 
+        subCategory: "",
+        dateOfIssue: "", 
+        organizedInstitute: "",
+        level: "",
+        award: ""
+      });
       setFiles([]);
       
       // Navigate to dashboard after a short delay
@@ -122,46 +176,191 @@ export default function AddAchievement() {
                     '& .MuiOutlinedInput-root': {
                       borderRadius: '12px',
                       backgroundColor: '#F9FAFB',
+                      border: '1px solid #E5E7EB',
                       '&:hover': {
-                        backgroundColor: '#F3F4F6'
+                        backgroundColor: '#F3F4F6',
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          border: '1px solid #D1D5DB'
+                        }
                       },
                       '&.Mui-focused': {
-                        backgroundColor: 'white'
+                        backgroundColor: 'white',
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          border: '2px solid #6366F1'
+                        }
+                      },
+                      '& .MuiOutlinedInput-notchedOutline': {
+                        border: '1px solid #E5E7EB'
                       }
                     },
                   }}
                 />
-                
+
                 <TextField 
                   select
-                  label="Category" 
+                  label="Achievement Type" 
                   required 
-                  value={form.category} 
-                  onChange={e => setForm({ ...form, category: e.target.value })} 
+                  value={form.achievementType} 
+                  onChange={e => setForm({ ...form, achievementType: e.target.value, award: "" })} 
                   disabled={submitting}
                   sx={{
                     '& .MuiOutlinedInput-root': {
                       borderRadius: '12px',
                       backgroundColor: '#F9FAFB',
                       '&:hover': {
-                        backgroundColor: '#F3F4F6'
+                        backgroundColor: '#F3F4F6',
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          border: '1px solid #D1D5DB'
+                        }
                       },
                       '&.Mui-focused': {
-                        backgroundColor: 'white'
+                        backgroundColor: 'white',
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          border: '2px solid #6366F1'
+                        }
+                      },
+                      '& .MuiOutlinedInput-notchedOutline': {
+                        border: '1px solid #E5E7EB'
                       }
                     },
                   }}
                 >
-                  <MenuItem value="Academic Certifications">Academic Certifications</MenuItem>
-                  <MenuItem value="Sports Competition Certification">Sports Competition Certification</MenuItem>
-                  <MenuItem value="Cultural Certification">Cultural Certification</MenuItem>
-                  <MenuItem value="Co-ordinator Certificates">Co-ordinator Certificates</MenuItem>
+                  <MenuItem value="Certification">Certification</MenuItem>
+                  <MenuItem value="Competition">Competition</MenuItem>
                 </TextField>
                 
                 <TextField 
                   select
-                  label="Level" 
+                  label="Category" 
+                  required 
+                  value={form.category} 
+                  onChange={e => setForm({ ...form, category: e.target.value, subCategory: "" })} 
+                  disabled={submitting}
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
+                      borderRadius: '12px',
+                      backgroundColor: '#F9FAFB',
+                      '&:hover': {
+                        backgroundColor: '#F3F4F6',
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          border: '1px solid #D1D5DB'
+                        }
+                      },
+                      '&.Mui-focused': {
+                        backgroundColor: 'white',
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          border: '2px solid #6366F1'
+                        }
+                      },
+                      '& .MuiOutlinedInput-notchedOutline': {
+                        border: '1px solid #E5E7EB'
+                      }
+                    },
+                  }}
+                >
+                  <MenuItem value="Technical">Technical</MenuItem>
+                  <MenuItem value="Non-technical">Non-technical</MenuItem>
+                </TextField>
+
+                {form.category === "Non-technical" && (
+                  <TextField 
+                    select
+                    label="Sub-Category" 
+                    required 
+                    value={form.subCategory} 
+                    onChange={e => setForm({ ...form, subCategory: e.target.value })} 
+                    disabled={submitting}
+                    sx={{
+                      '& .MuiOutlinedInput-root': {
+                        borderRadius: '12px',
+                        backgroundColor: '#F9FAFB',
+                        '&:hover': {
+                          backgroundColor: '#F3F4F6',
+                          '& .MuiOutlinedInput-notchedOutline': {
+                            border: '1px solid #D1D5DB'
+                          }
+                        },
+                        '&.Mui-focused': {
+                          backgroundColor: 'white',
+                          '& .MuiOutlinedInput-notchedOutline': {
+                            border: '2px solid #6366F1'
+                          }
+                        },
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          border: '1px solid #E5E7EB'
+                        }
+                      },
+                    }}
+                  >
+                    <MenuItem value="Co-curricular">Co-curricular (like quizzes, etc.)</MenuItem>
+                    <MenuItem value="Extra-curricular">Extra-curricular (like dance, etc.)</MenuItem>
+                  </TextField>
+                )}
+                
+                <TextField 
+                  type="date" 
+                  label="Date of Issue" 
                   required
+                  InputLabelProps={{ shrink: true }} 
+                  value={form.dateOfIssue} 
+                  onChange={e => setForm({ ...form, dateOfIssue: e.target.value })} 
+                  disabled={submitting}
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
+                      borderRadius: '12px',
+                      backgroundColor: '#F9FAFB',
+                      '&:hover': {
+                        backgroundColor: '#F3F4F6',
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          border: '1px solid #D1D5DB'
+                        }
+                      },
+                      '&.Mui-focused': {
+                        backgroundColor: 'white',
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          border: '2px solid #6366F1'
+                        }
+                      },
+                      '& .MuiOutlinedInput-notchedOutline': {
+                        border: '1px solid #E5E7EB'
+                      }
+                    },
+                  }}
+                />
+
+                <TextField 
+                  label="Organized Institute Name" 
+                  required 
+                  value={form.organizedInstitute} 
+                  onChange={e => setForm({ ...form, organizedInstitute: e.target.value })} 
+                  disabled={submitting}
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
+                      borderRadius: '12px',
+                      backgroundColor: '#F9FAFB',
+                      '&:hover': {
+                        backgroundColor: '#F3F4F6',
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          border: '1px solid #D1D5DB'
+                        }
+                      },
+                      '&.Mui-focused': {
+                        backgroundColor: 'white',
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          border: '2px solid #6366F1'
+                        }
+                      },
+                      '& .MuiOutlinedInput-notchedOutline': {
+                        border: '1px solid #E5E7EB'
+                      }
+                    },
+                  }}
+                />
+
+                <TextField 
+                  select
+                  label="Level of Certification" 
+                  required 
                   value={form.level} 
                   onChange={e => setForm({ ...form, level: e.target.value })} 
                   disabled={submitting}
@@ -170,41 +369,68 @@ export default function AddAchievement() {
                       borderRadius: '12px',
                       backgroundColor: '#F9FAFB',
                       '&:hover': {
-                        backgroundColor: '#F3F4F6'
+                        backgroundColor: '#F3F4F6',
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          border: '1px solid #D1D5DB'
+                        }
                       },
                       '&.Mui-focused': {
-                        backgroundColor: 'white'
+                        backgroundColor: 'white',
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          border: '2px solid #6366F1'
+                        }
+                      },
+                      '& .MuiOutlinedInput-notchedOutline': {
+                        border: '1px solid #E5E7EB'
                       }
                     },
                   }}
                 >
+                  <MenuItem value="Department">Department</MenuItem>
                   <MenuItem value="College">College</MenuItem>
+                  <MenuItem value="District">District</MenuItem>
                   <MenuItem value="State">State</MenuItem>
                   <MenuItem value="National">National</MenuItem>
                   <MenuItem value="International">International</MenuItem>
                 </TextField>
-                
-                <TextField 
-                  type="date" 
-                  label="Date" 
-                  required
-                  InputLabelProps={{ shrink: true }} 
-                  value={form.date} 
-                  onChange={e => setForm({ ...form, date: e.target.value })} 
-                  disabled={submitting}
-                  sx={{
-                    '& .MuiOutlinedInput-root': {
-                      borderRadius: '12px',
-                      backgroundColor: '#F9FAFB',
-                      '&:hover': {
-                        backgroundColor: '#F3F4F6'
+
+                {form.achievementType === "Competition" && (
+                  <TextField 
+                    select
+                    label="Award" 
+                    required 
+                    value={form.award} 
+                    onChange={e => setForm({ ...form, award: e.target.value })} 
+                    disabled={submitting}
+                    sx={{
+                      '& .MuiOutlinedInput-root': {
+                        borderRadius: '12px',
+                        backgroundColor: '#F9FAFB',
+                        '&:hover': {
+                          backgroundColor: '#F3F4F6',
+                          '& .MuiOutlinedInput-notchedOutline': {
+                            border: '1px solid #D1D5DB'
+                          }
+                        },
+                        '&.Mui-focused': {
+                          backgroundColor: 'white',
+                          '& .MuiOutlinedInput-notchedOutline': {
+                            border: '2px solid #6366F1'
+                          }
+                        },
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          border: '1px solid #E5E7EB'
+                        }
                       },
-                      '&.Mui-focused': {
-                        backgroundColor: 'white'
-                      }
-                    },
-                  }}
-                />
+                    }}
+                  >
+                    <MenuItem value="1">1st Place</MenuItem>
+                    <MenuItem value="2">2nd Place</MenuItem>
+                    <MenuItem value="3">3rd Place</MenuItem>
+                    <MenuItem value="runner">Runner Up</MenuItem>
+                    <MenuItem value="participation">Participation</MenuItem>
+                  </TextField>
+                )}
                 
                 <TextField 
                   label="Description" 
@@ -218,10 +444,19 @@ export default function AddAchievement() {
                       borderRadius: '12px',
                       backgroundColor: '#F9FAFB',
                       '&:hover': {
-                        backgroundColor: '#F3F4F6'
+                        backgroundColor: '#F3F4F6',
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          border: '1px solid #D1D5DB'
+                        }
                       },
                       '&.Mui-focused': {
-                        backgroundColor: 'white'
+                        backgroundColor: 'white',
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          border: '2px solid #6366F1'
+                        }
+                      },
+                      '& .MuiOutlinedInput-notchedOutline': {
+                        border: '1px solid #E5E7EB'
                       }
                     },
                   }}

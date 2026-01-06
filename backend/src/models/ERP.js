@@ -89,14 +89,30 @@ const erpSchema = new mongoose.Schema({
   semesters: [semesterSchema],
   overallCGPA: { type: Number, min: 0, max: 10 },
   
-  // Pre-BTech Education
+  // Pre-BTech Education - Enhanced
   intermediatePercentage: { 
     type: Number, 
     min: 0, 
     max: 100 
   },
   intermediateBoard: String, // AP Board, CBSE, etc.
+  intermediateCollegeName: String, // Added college name
   intermediateYear: Number,
+  intermediateProofUrl: String, // File upload for intermediate certificate
+  
+  // 10th Standard Details - New Section
+  tenthPercentage: { 
+    type: Number, 
+    min: 0, 
+    max: 100 
+  },
+  tenthBoard: String,
+  tenthSchoolName: String,
+  tenthProofUrl: String, // File upload for 10th certificate
+  
+  // College Duration - New Fields
+  collegeStartingYear: Number,
+  expectedPassingYear: Number,
   
   sslcPercentage: { 
     type: Number, 
@@ -133,14 +149,55 @@ const erpSchema = new mongoose.Schema({
   },
   whereFrom: String, // For day scholars
   residentialAddress: String, // For residential students
+  address: String, // General address field
   
-  // Scholarship Details
+  // Financial Information - Enhanced Scholarship System
+  collegeTotalFee: { 
+    type: Number, 
+    min: 0 
+  }, // Total college fee
+  
+  // University Scholarship
+  universityScholarship: { 
+    type: Boolean, 
+    default: false 
+  },
+  scholarshipBasis: {
+    type: String,
+    enum: ["vsat", "emect", "ipe", "jee_mains", "jee_advance"]
+  },
+  scholarshipAmount: { 
+    type: Number, 
+    min: 0 
+  }, // Amount in rupees
+  scholarshipPercentage: { 
+    type: Number, 
+    min: 0, 
+    max: 100 
+  }, // Percentage of total fee
+  finalAmountToPay: { 
+    type: Number, 
+    min: 0 
+  }, // After scholarship deduction
+  scholarshipProofUrl: String, // File upload for scholarship proof
+  
+  // External Scholarships
+  externalScholarship: { 
+    type: Boolean, 
+    default: false 
+  },
+  externalScholarshipName: String,
+  externalScholarshipAmount: { 
+    type: Number, 
+    min: 0 
+  },
+  
+  // Legacy Scholarship Fields (keeping for backward compatibility)
   scholarshipAvailed: { 
     type: Boolean, 
     default: false 
   },
   scholarshipName: String,
-  scholarshipAmount: String,
   scholarshipYear: String,
   
   // Address

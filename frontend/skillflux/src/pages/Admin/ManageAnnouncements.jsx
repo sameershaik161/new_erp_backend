@@ -206,9 +206,18 @@ export default function ManageAnnouncements() {
       )}
 
       {/* Create/Edit Dialog */}
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>{editMode ? "Edit" : "Create"} Announcement</DialogTitle>
-        <DialogContent>
+      <Dialog 
+        open={dialogOpen} 
+        onClose={() => setDialogOpen(false)} 
+        maxWidth="md" 
+        fullWidth
+        disableRestoreFocus
+        disableEnforceFocus={false}
+        aria-labelledby="announcement-dialog-title"
+        aria-describedby="announcement-dialog-description"
+      >
+        <DialogTitle id="announcement-dialog-title">{editMode ? "Edit" : "Create"} Announcement</DialogTitle>
+        <DialogContent id="announcement-dialog-description">
           <Grid container spacing={2} sx={{ mt: 1 }}>
             <Grid item xs={12}>
               <TextField

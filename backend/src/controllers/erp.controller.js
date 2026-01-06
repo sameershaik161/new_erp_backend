@@ -51,6 +51,69 @@ export async function updateERP(req, res) {
   }
 }
 
+// Update personal information with file uploads
+export async function updatePersonalInfo(req, res) {
+  try {
+    const erp = await ERP.findOne({ student: req.user._id });
+    
+    if (!erp) {
+      return res.status(404).json({ message: "ERP not found" });
+    }
+    
+    // Don't allow update if already submitted and verified
+    if (erp.status === "verified") {
+      return res.status(400).json({ message: "Cannot update verified ERP. Contact admin." });
+    }
+    
+    // Parse personal data from form
+    const personalData = JSON.parse(req.body.personalData);
+    
+    // Map scholarship basis values from display names to enum values
+    if (personalData.scholarshipBasis) {
+      const scholarshipBasisMap = {
+        'VSAT': 'vsat',
+        'EMECT': 'emect', 
+        'EAMCET': 'emect', // Handle both EMECT and EAMCET
+        'IPE': 'ipe',
+        'JEE Mains': 'jee_mains',
+        'JEE Advance': 'jee_advance'
+      };
+      
+      const mappedBasis = scholarshipBasisMap[personalData.scholarshipBasis] || personalData.scholarshipBasis.toLowerCase();
+      personalData.scholarshipBasis = mappedBasis;
+    }
+    
+    // Remove deprecated fields
+    delete personalData.scholarshipType;
+    
+    // Update personal information fields
+    Object.keys(personalData).forEach(key => {
+      if (key !== 'status' && key !== 'verifiedBy' && key !== 'erpPoints') {
+        erp[key] = personalData[key];
+      }
+    });
+    
+    // Handle file uploads
+    if (req.files) {
+      if (req.files.scholarshipProof) {
+        erp.scholarshipProofUrl = `/uploads/${req.files.scholarshipProof[0].filename}`;
+      }
+      if (req.files.tenthProof) {
+        erp.tenthProofUrl = `/uploads/${req.files.tenthProof[0].filename}`;
+      }
+      if (req.files.intermediateProof) {
+        erp.intermediateProofUrl = `/uploads/${req.files.intermediateProof[0].filename}`;
+      }
+    }
+    
+    await erp.save();
+    res.json({ message: "Personal information updated successfully", erp });
+  } catch (err) {
+    console.error('Personal info update error:', err);
+    res.status(500).json({ message: err.message || "Failed to update personal information" });
+  }
+}
+
 // Submit ERP for verification
 export async function submitERP(req, res) {
   try {

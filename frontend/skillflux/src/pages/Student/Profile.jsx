@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import axios from "../../api/axiosInstance";
-import { Container, Typography, Avatar, Button, Box, CircularProgress, Paper, Divider, Card, Grid, Chip, IconButton, LinearProgress, Tab, Tabs, Badge, Skeleton, Dialog, DialogTitle, DialogContent, DialogActions, TextField } from "@mui/material";
+import { Container, Typography, Avatar, Button, Box, CircularProgress, Paper, Divider, Card, Grid, Chip, IconButton, LinearProgress, Tab, Tabs, Badge, Skeleton, Dialog, DialogTitle, DialogContent, DialogActions, TextField, MenuItem } from "@mui/material";
 import { toast } from "react-toastify";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -9,13 +9,16 @@ import {
   Upload, FileText, Download, Camera, Edit2, Save, X, 
   Github, Linkedin, Twitter, Globe, Book, Briefcase, 
   TrendingUp, Target, Zap, Shield, CheckCircle, Clock,
-  Medal, Plus
+  Medal, Plus, DollarSign
 } from "lucide-react";
 import { getFileUrl } from "../../config/api";
+import ERPStatus from "../../components/ERPStatus";
+import ViewUploadedFiles from "../../components/ViewUploadedFiles";
 
 export default function Profile() {
   const navigate = useNavigate();
   const [profile, setProfile] = useState(null);
+  const [erpData, setErpData] = useState(null);
   const [file, setFile] = useState(null);
   const [banner, setBanner] = useState(null);
   const [resume, setResume] = useState(null);
@@ -33,6 +36,8 @@ export default function Profile() {
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editFormData, setEditFormData] = useState({
     name: "",
+    year: "",
+    section: "",
     socialLinks: {
       leetcode: "",
       linkedin: "",
@@ -45,7 +50,7 @@ export default function Profile() {
 
   const fetchProfile = async () => {
     try {
-      const [profileRes, achievementsRes, rankRes] = await Promise.all([
+      const [profileRes, achievementsRes, rankRes, erpRes] = await Promise.all([
         axios.get("/auth/me"),
         axios.get("/achievements/me").catch((err) => {
           console.log("Achievements fetch error:", err.response?.data);
@@ -54,9 +59,14 @@ export default function Profile() {
         axios.get("/auth/my-rank").catch((err) => {
           console.log("Rank fetch error:", err.response?.data);
           return { data: { rank: 0 } };
+        }),
+        axios.get("/erp/my-erp").catch((err) => {
+          console.warn("ERP data not found:", err.response?.status);
+          return { data: null };
         })
       ]);
       setProfile(profileRes.data);
+      setErpData(erpRes.data);
       
       // Calculate stats from actual data
       const approved = achievementsRes.data.filter(a => a.status === 'approved');
@@ -72,6 +82,8 @@ export default function Profile() {
       // Initialize edit form data with current profile
       setEditFormData({
         name: profileRes.data.name || "",
+        year: profileRes.data.year || "",
+        section: profileRes.data.section || "",
         socialLinks: profileRes.data.socialLinks || {
           leetcode: "",
           linkedin: "",
@@ -211,6 +223,8 @@ export default function Profile() {
   const handleOpenEditDialog = () => {
     setEditFormData({
       name: profile.name || "",
+      year: profile.year || "",
+      section: profile.section || "",
       socialLinks: profile.socialLinks || {
         leetcode: "",
         linkedin: "",
@@ -232,8 +246,22 @@ export default function Profile() {
         return;
       }
       
+      // Validate year
+      if (!editFormData.year) {
+        toast.error("Please select your year");
+        return;
+      }
+      
+      // Validate section
+      if (!editFormData.section) {
+        toast.error("Please select your section");
+        return;
+      }
+      
       const res = await axios.put("/auth/update-profile", {
         name: editFormData.name.trim(),
+        year: editFormData.year,
+        section: editFormData.section,
         socialLinks: editFormData.socialLinks
       });
       
@@ -512,9 +540,9 @@ export default function Profile() {
               className="border-b"
             >
               <Tab label="Overview" icon={<User className="w-4 h-4" />} iconPosition="start" />
-              <Tab label="Documents" icon={<FileText className="w-4 h-4" />} iconPosition="start" />
-              <Tab label="Skills & Badges" icon={<Award className="w-4 h-4" />} iconPosition="start" />
-              <Tab label="Activity" icon={<TrendingUp className="w-4 h-4" />} iconPosition="start" />
+              <Tab label="Projects" icon={<Briefcase className="w-4 h-4" />} iconPosition="start" />
+              <Tab label="Internships" icon={<Book className="w-4 h-4" />} iconPosition="start" />
+              <Tab label="Research" icon={<Target className="w-4 h-4" />} iconPosition="start" />
             </Tabs>
 
             <Box className="p-6">
@@ -585,131 +613,269 @@ export default function Profile() {
 
               {activeTab === 1 && (
                 <Box>
-                  {/* Resume Upload */}
-                  <Box 
-                    className={`p-8 border-2 border-dashed rounded-xl text-center ${
-                      dragActive ? 'border-blue-500 bg-blue-50' : 'border-gray-300'
-                    }`}
-                    onDragEnter={handleDrag}
-                    onDragLeave={handleDrag}
-                    onDragOver={handleDrag}
-                    onDrop={(e) => handleDrop(e, 'resume')}
-                  >
-                    <Upload className="w-12 h-12 mx-auto mb-4 text-gray-400" />
-                    <Typography variant="h6" className="mb-2">Drop your resume here</Typography>
-                    <Typography variant="body2" className="text-gray-600 mb-4">
-                      or click to browse (PDF, DOC, DOCX)
-                    </Typography>
-                    <Button
-                      component="label"
-                      variant="contained"
-                      className="bg-gradient-to-r from-blue-600 to-purple-600"
-                    >
-                      Choose File
-                      <input 
-                        hidden 
-                        type="file" 
-                        accept=".pdf,.doc,.docx" 
-                        onChange={(e) => setResume(e.target.files[0])}
-                      />
-                    </Button>
-                    {resume && (
-                      <Box className="mt-4 p-3 bg-green-100 rounded-lg">
-                        <Typography className="text-green-800">
-                          Selected: {resume.name}
-                        </Typography>
-                        <Box className="flex justify-center gap-2 mt-2">
-                          <Button 
-                            size="small" 
-                            onClick={handleResume}
-                            disabled={uploading}
-                            className="bg-green-600 text-white"
-                          >
-                            {uploading ? "Uploading..." : "Upload"}
-                          </Button>
-                          <Button 
-                            size="small" 
-                            onClick={() => setResume(null)}
-                            className="bg-red-600 text-white"
-                          >
-                            Cancel
-                          </Button>
-                        </Box>
-                      </Box>
-                    )}
-                  </Box>
-
-                  {profile.resumeUrl && (
-                    <Card className="mt-4 p-4 flex items-center justify-between">
-                      <Box className="flex items-center gap-3">
-                        <FileText className="w-8 h-8 text-blue-600" />
-                        <Box>
-                          <Typography variant="subtitle1" className="font-semibold">
-                            Current Resume
-                          </Typography>
-                          <Typography variant="caption" className="text-gray-600">
-                            Last updated: {new Date().toLocaleDateString()}
-                          </Typography>
-                        </Box>
-                      </Box>
-                      <Button
-                        href={getFileUrl(profile.resumeUrl)}
-                        target="_blank"
-                        variant="contained"
-                        startIcon={<Download className="w-4 h-4" />}
+                  <Typography variant="h6" className="mb-4 flex items-center gap-2">
+                    <Briefcase className="w-5 h-5" /> My Projects
+                  </Typography>
+                  {erpData?.projects && erpData.projects.length > 0 ? (
+                    <Grid container spacing={3}>
+                      {erpData.projects.map((project, index) => (
+                        <Grid item xs={12} md={6} key={index}>
+                          <Card className="p-4 hover:shadow-lg transition-all cursor-pointer border border-gray-200">
+                            <Box className="flex items-start justify-between mb-3">
+                              <Typography variant="h6" className="font-semibold text-gray-800 flex-1">
+                                {project.title || `Project ${index + 1}`}
+                              </Typography>
+                              {project.certificateUrl && (
+                                <Chip label="Certified" size="small" color="success" />
+                              )}
+                            </Box>
+                            
+                            {project.description && (
+                              <Typography variant="body2" color="text.secondary" className="mb-3 line-clamp-3">
+                                {project.description}
+                              </Typography>
+                            )}
+                            
+                            {project.link && (
+                              <Box className="mb-3">
+                                <Button 
+                                  size="small" 
+                                  variant="outlined" 
+                                  startIcon={<Github className="w-4 h-4" />}
+                                  onClick={() => window.open(project.link, '_blank')}
+                                  className="text-blue-600 border-blue-600 hover:bg-blue-50"
+                                >
+                                  View on GitHub
+                                </Button>
+                              </Box>
+                            )}
+                            
+                            <Box className="flex items-center justify-between text-sm text-gray-600">
+                              {project.duration && (
+                                <Typography variant="caption">
+                                  Duration: {project.duration}
+                                </Typography>
+                              )}
+                              {project.role && (
+                                <Typography variant="caption">
+                                  Role: {project.role}
+                                </Typography>
+                              )}
+                            </Box>
+                          </Card>
+                        </Grid>
+                      ))}
+                    </Grid>
+                  ) : (
+                    <Box className="text-center py-12">
+                      <Briefcase className="w-16 h-16 mx-auto mb-4 text-gray-400" />
+                      <Typography variant="h6" color="text.secondary" className="mb-2">
+                        No Projects Added Yet
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary" className="mb-4">
+                        Complete your ERP profile to showcase your projects here
+                      </Typography>
+                      <Button 
+                        variant="contained" 
+                        onClick={() => navigate('/update-erp')}
+                        startIcon={<Plus className="w-4 h-4" />}
                       >
-                        Download
+                        Update ERP Profile
                       </Button>
-                    </Card>
+                    </Box>
                   )}
                 </Box>
               )}
 
               {activeTab === 2 && (
                 <Box>
-                  <Typography variant="h6" className="mb-4">Skills & Achievements</Typography>
-                  <Box className="flex flex-wrap gap-2 mb-6">
-                    {['React', 'Node.js', 'Python', 'Machine Learning', 'AWS', 'Docker'].map((skill) => (
-                      <Chip 
-                        key={skill}
-                        label={skill}
-                        className="bg-gradient-to-r from-blue-100 to-purple-100 font-medium"
-                      />
-                    ))}
-                  </Box>
-                  <Typography variant="h6" className="mb-4">Badges Earned</Typography>
-                  <Grid container spacing={2}>
-                    {[1, 2, 3, 4].map((badge) => (
-                      <Grid item xs={6} sm={3} key={badge}>
-                        <Card className="p-4 text-center hover:shadow-lg transition-all">
-                          <Star className="w-12 h-12 mx-auto mb-2 text-yellow-500" />
-                          <Typography variant="caption">Achievement Badge</Typography>
-                        </Card>
-                      </Grid>
-                    ))}
-                  </Grid>
+                  <Typography variant="h6" className="mb-4 flex items-center gap-2">
+                    <Book className="w-5 h-5" /> My Internships
+                  </Typography>
+                  {erpData?.internships && erpData.internships.length > 0 ? (
+                    <Grid container spacing={3}>
+                      {erpData.internships.map((internship, index) => (
+                        <Grid item xs={12} md={6} key={index}>
+                          <Card className="p-4 hover:shadow-lg transition-all cursor-pointer border border-gray-200">
+                            <Box className="flex items-start justify-between mb-3">
+                              <Typography variant="h6" className="font-semibold text-gray-800 flex-1">
+                                {internship.company || `Internship ${index + 1}`}
+                              </Typography>
+                              {internship.certificateUrl && (
+                                <Chip label="Certified" size="small" color="success" />
+                              )}
+                            </Box>
+                            
+                            {internship.role && (
+                              <Typography variant="subtitle1" color="primary" className="mb-2">
+                                {internship.role}
+                              </Typography>
+                            )}
+                            
+                            {internship.description && (
+                              <Typography variant="body2" color="text.secondary" className="mb-3 line-clamp-3">
+                                {internship.description}
+                              </Typography>
+                            )}
+                            
+                            <Box className="space-y-2 text-sm text-gray-600">
+                              {internship.duration && (
+                                <Typography variant="caption" className="flex items-center gap-1">
+                                  <Clock className="w-3 h-3" /> Duration: {internship.duration}
+                                </Typography>
+                              )}
+                              {(internship.startDate || internship.endDate) && (
+                                <Typography variant="caption" className="flex items-center gap-1">
+                                  <Calendar className="w-3 h-3" /> 
+                                  {internship.startDate && new Date(internship.startDate).toLocaleDateString()} 
+                                  {internship.startDate && internship.endDate && ' - '}
+                                  {internship.endDate && new Date(internship.endDate).toLocaleDateString()}
+                                </Typography>
+                              )}
+                              {internship.stipend && (
+                                <Typography variant="caption" className="flex items-center gap-1">
+                                  <DollarSign className="w-3 h-3" /> Stipend: {internship.stipend}
+                                </Typography>
+                              )}
+                            </Box>
+                          </Card>
+                        </Grid>
+                      ))}
+                    </Grid>
+                  ) : (
+                    <Box className="text-center py-12">
+                      <Book className="w-16 h-16 mx-auto mb-4 text-gray-400" />
+                      <Typography variant="h6" color="text.secondary" className="mb-2">
+                        No Internships Added Yet
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary" className="mb-4">
+                        Complete your ERP profile to showcase your internships here
+                      </Typography>
+                      <Button 
+                        variant="contained" 
+                        onClick={() => navigate('/update-erp')}
+                        startIcon={<Plus className="w-4 h-4" />}
+                      >
+                        Update ERP Profile
+                      </Button>
+                    </Box>
+                  )}
                 </Box>
               )}
 
               {activeTab === 3 && (
                 <Box>
-                  <Typography variant="h6" className="mb-4">Recent Activity</Typography>
-                  <Box className="space-y-3">
-                    {[
-                      { text: "Achievement approved", time: "2 hours ago", icon: CheckCircle, color: "text-green-600" },
-                      { text: "Profile updated", time: "1 day ago", icon: User, color: "text-blue-600" },
-                      { text: "New badge earned", time: "3 days ago", icon: Award, color: "text-purple-600" },
-                      { text: "Points milestone reached", time: "1 week ago", icon: Trophy, color: "text-yellow-600" }
-                    ].map((activity, i) => (
-                      <Box key={i} className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50">
-                        <activity.icon className={`w-5 h-5 ${activity.color}`} />
-                        <Box className="flex-1">
-                          <Typography variant="body2">{activity.text}</Typography>
-                          <Typography variant="caption" className="text-gray-500">{activity.time}</Typography>
-                        </Box>
-                      </Box>
-                    ))}
-                  </Box>
+                  <Typography variant="h6" className="mb-4 flex items-center gap-2">
+                    <Target className="w-5 h-5" /> My Research Works
+                  </Typography>
+                  {erpData?.researchWorks && erpData.researchWorks.length > 0 ? (
+                    <Grid container spacing={3}>
+                      {erpData.researchWorks.map((research, index) => (
+                        <Grid item xs={12} key={index}>
+                          <Card className="p-4 hover:shadow-lg transition-all cursor-pointer border border-gray-200">
+                            <Box className="flex items-start justify-between mb-3">
+                              <Typography variant="h6" className="font-semibold text-gray-800 flex-1">
+                                {research.title || `Research Work ${index + 1}`}
+                              </Typography>
+                              <Box className="flex gap-1">
+                                {research.paperUrl && (
+                                  <Chip label="Paper" size="small" color="info" />
+                                )}
+                                {research.certificateUrl && (
+                                  <Chip label="Certificate" size="small" color="success" />
+                                )}
+                              </Box>
+                            </Box>
+                            
+                            {research.domain && (
+                              <Typography variant="subtitle2" color="primary" className="mb-2">
+                                Domain: {research.domain}
+                              </Typography>
+                            )}
+                            
+                            {research.description && (
+                              <Typography variant="body2" color="text.secondary" className="mb-3">
+                                {research.description}
+                              </Typography>
+                            )}
+                            
+                            <Grid container spacing={2} className="text-sm text-gray-600">
+                              {research.guideName && (
+                                <Grid item xs={12} sm={6}>
+                                  <Typography variant="caption">
+                                    <strong>Guide:</strong> {research.guideName}
+                                  </Typography>
+                                </Grid>
+                              )}
+                              {research.publicationStatus && (
+                                <Grid item xs={12} sm={6}>
+                                  <Typography variant="caption">
+                                    <strong>Status:</strong> {research.publicationStatus}
+                                  </Typography>
+                                </Grid>
+                              )}
+                              {research.journalName && (
+                                <Grid item xs={12} sm={6}>
+                                  <Typography variant="caption">
+                                    <strong>Journal:</strong> {research.journalName}
+                                  </Typography>
+                                </Grid>
+                              )}
+                              {research.year && (
+                                <Grid item xs={12} sm={6}>
+                                  <Typography variant="caption">
+                                    <strong>Year:</strong> {research.year}
+                                  </Typography>
+                                </Grid>
+                              )}
+                            </Grid>
+                            
+                            {(research.paperUrl || research.certificateUrl) && (
+                              <Box className="flex gap-2 mt-3">
+                                {research.paperUrl && (
+                                  <Button 
+                                    size="small" 
+                                    variant="outlined" 
+                                    startIcon={<FileText className="w-4 h-4" />}
+                                    onClick={() => window.open(getFileUrl(research.paperUrl), '_blank')}
+                                  >
+                                    View Paper
+                                  </Button>
+                                )}
+                                {research.certificateUrl && (
+                                  <Button 
+                                    size="small" 
+                                    variant="outlined" 
+                                    startIcon={<Award className="w-4 h-4" />}
+                                    onClick={() => window.open(getFileUrl(research.certificateUrl), '_blank')}
+                                  >
+                                    View Certificate
+                                  </Button>
+                                )}
+                              </Box>
+                            )}
+                          </Card>
+                        </Grid>
+                      ))}
+                    </Grid>
+                  ) : (
+                    <Box className="text-center py-12">
+                      <Target className="w-16 h-16 mx-auto mb-4 text-gray-400" />
+                      <Typography variant="h6" color="text.secondary" className="mb-2">
+                        No Research Works Added Yet
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary" className="mb-4">
+                        Complete your ERP profile to showcase your research works here
+                      </Typography>
+                      <Button 
+                        variant="contained" 
+                        onClick={() => navigate('/update-erp')}
+                        startIcon={<Plus className="w-4 h-4" />}
+                      >
+                        Update ERP Profile
+                      </Button>
+                    </Box>
+                  )}
                 </Box>
               )}
             </Box>
@@ -723,8 +889,12 @@ export default function Profile() {
         onClose={() => setEditDialogOpen(false)}
         maxWidth="sm"
         fullWidth
+        disableRestoreFocus
+        disableEnforceFocus={false}
+        aria-labelledby="edit-profile-dialog-title"
+        aria-describedby="edit-profile-dialog-description"
       >
-        <DialogTitle>
+        <DialogTitle id="edit-profile-dialog-title">
           <Box className="flex items-center justify-between">
             <Typography variant="h6">Edit Profile</Typography>
             <IconButton onClick={() => setEditDialogOpen(false)}>
@@ -732,7 +902,7 @@ export default function Profile() {
             </IconButton>
           </Box>
         </DialogTitle>
-        <DialogContent>
+        <DialogContent id="edit-profile-dialog-description">
           <Box className="space-y-4 mt-4">
             {/* Name Field */}
             <TextField
@@ -743,6 +913,40 @@ export default function Profile() {
               required
               helperText="Enter your full name (minimum 2 characters)"
             />
+            
+            {/* Academic Information */}
+            <Typography variant="subtitle1" className="font-semibold mt-4">
+              Academic Information
+            </Typography>
+            
+            <Box className="grid grid-cols-2 gap-4">
+              <TextField
+                fullWidth
+                select
+                label="Year"
+                value={editFormData.year}
+                onChange={(e) => setEditFormData({...editFormData, year: e.target.value})}
+                required
+              >
+                <MenuItem value="I">I</MenuItem>
+                <MenuItem value="II">II</MenuItem>
+                <MenuItem value="III">III</MenuItem>
+                <MenuItem value="IV">IV</MenuItem>
+              </TextField>
+              
+              <TextField
+                fullWidth
+                select
+                label="Section"
+                value={editFormData.section}
+                onChange={(e) => setEditFormData({...editFormData, section: e.target.value})}
+                required
+              >
+                {['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S'].map(section => (
+                  <MenuItem key={section} value={section}>{section}</MenuItem>
+                ))}
+              </TextField>
+            </Box>
             
             {/* Social Links Section */}
             <Typography variant="subtitle1" className="font-semibold mt-4">
