@@ -5,6 +5,7 @@ import Achievement from "../models/Achievement.js";
 import User from "../models/User.js";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { sendApprovalEmail, sendRejectionEmail } from "../services/emailService.js";
+import { certificateValidator } from "../services/certificateValidation.js";
 
 export async function adminLogin(req, res) {
   try {
@@ -139,6 +140,65 @@ export async function manualAdjustPoints(req, res) {
     res.json({ message: "Adjusted", totalPoints: user.totalPoints });
   } catch (err) {
     res.status(500).json({ message: err.message });
+  }
+}
+
+// Certificate Validation Endpoint
+export async function validateCertificate(req, res) {
+  try {
+    const { id } = req.params;
+    const achievement = await Achievement.findById(id).populate('student', 'name email');
+    
+    if (!achievement) {
+      return res.status(404).json({ message: "Achievement not found" });
+    }
+
+    if (!achievement.proofFiles || achievement.proofFiles.length === 0) {
+      return res.status(400).json({ message: "No certificate files to validate" });
+    }
+
+    console.log('🔍 Starting certificate validation for:', achievement.title);
+    
+    // Prepare achievement data for validation
+    const achievementData = {
+      title: achievement.title,
+      category: achievement.category,
+      level: achievement.level,
+      issuer: achievement.issuer || achievement.description,
+      studentName: achievement.student.name,
+      dateOfAchievement: achievement.dateOfAchievement || achievement.createdAt
+    };
+
+    // Validate the first certificate file
+    const validationResult = await certificateValidator.validateCertificate(
+      achievement.proofFiles[0], // Primary certificate file
+      achievementData
+    );
+
+    // Store validation result in achievement
+    achievement.validationResult = validationResult;
+    achievement.lastValidated = new Date();
+    await achievement.save();
+
+    console.log('✅ Certificate validation completed:', {
+      achievementId: id,
+      trustScore: validationResult.trustScore,
+      isValid: validationResult.isValid,
+      flags: validationResult.flags
+    });
+
+    res.json({
+      message: "Certificate validation completed",
+      validation: validationResult,
+      achievement: achievement
+    });
+
+  } catch (error) {
+    console.error('Certificate validation error:', error);
+    res.status(500).json({ 
+      message: "Validation failed", 
+      error: error.message 
+    });
   }
 }
 
@@ -585,5 +645,99 @@ export async function testEmail(req, res) {
       message: 'Error testing email',
       error: err.message
     });
+  }
+}
+
+// ERP Management Functions
+export async function getAllERPs(req, res) {
+  try {
+    const { status, year } = req.query;
+    const query = {};
+    
+    if (status) query.status = status;
+    
+    let erpQuery = await (await import("../models/ERP.js")).default.find(query)
+      .populate("student", "name rollNumber section year email")
+      .sort({ submittedAt: -1, createdAt: -1 });
+    
+    // Filter by year if specified
+    if (year) {
+      erpQuery = erpQuery.filter(erp => erp.student?.year == year);
+    }
+    
+    res.json(erpQuery);
+  } catch (err) {
+    console.error("Get ERPs error:", err);
+    res.status(500).json({ message: err.message });
+  }
+}
+
+export async function getERPById(req, res) {
+  try {
+    const { erpId } = req.params;
+    const ERP = (await import("../models/ERP.js")).default;
+    
+    const erp = await ERP.findById(erpId)
+      .populate("student", "name rollNumber section year email")
+      .populate("verifiedBy", "username");
+    
+    if (!erp) {
+      return res.status(404).json({ message: "ERP not found" });
+    }
+    
+    res.json(erp);
+  } catch (err) {
+    console.error("Get ERP by ID error:", err);
+    res.status(500).json({ message: err.message });
+  }
+}
+
+export async function verifyERP(req, res) {
+  try {
+    const { erpId } = req.params;
+    const { status, adminNote } = req.body; // status: 'verified' or 'rejected'
+    const adminId = req.admin.id;
+    
+    const ERP = (await import("../models/ERP.js")).default;
+    
+    const erp = await ERP.findById(erpId).populate("student", "name email");
+    if (!erp) {
+      return res.status(404).json({ message: "ERP not found" });
+    }
+    
+    erp.status = status;
+    erp.adminNote = adminNote;
+    erp.verifiedAt = new Date();
+    erp.verifiedBy = adminId;
+    
+    await erp.save();
+    
+    // Send email notification to student
+    try {
+      const emailService = await import("../services/emailService.js");
+      if (status === 'verified') {
+        await emailService.sendApprovalEmail(erp.student.email, {
+          studentName: erp.student.name,
+          type: 'ERP Profile',
+          adminNote: adminNote
+        });
+      } else if (status === 'rejected') {
+        await emailService.sendRejectionEmail(erp.student.email, {
+          studentName: erp.student.name,
+          type: 'ERP Profile',
+          adminNote: adminNote
+        });
+      }
+    } catch (emailErr) {
+      console.warn("Email notification failed:", emailErr.message);
+    }
+    
+    res.json({
+      message: `ERP ${status} successfully`,
+      erp: await ERP.findById(erpId).populate("student", "name rollNumber section year")
+    });
+  } catch (err) {
+    console.error("Verify ERP error:", err);
+    res.status(500).json({ message: err.message });
   }
 }

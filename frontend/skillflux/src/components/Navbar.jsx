@@ -60,6 +60,7 @@ export default function Navbar() {
               backgroundColor: 'white',
               padding: 0.5,
               borderRadius: '6px',
+              marginLeft: '-10px',
               border: '2px solid rgba(255, 255, 255, 0.3)'
             }}
           />

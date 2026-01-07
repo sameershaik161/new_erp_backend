@@ -22,7 +22,7 @@ export default function ManageERPs() {
     try {
       setLoading(true);
       const status = tab === 0 ? "submitted" : tab === 1 ? "verified" : "rejected";
-      const res = await axios.get(`/erp/admin/all?status=${status}`);
+      const res = await axios.get(`/admin/erps?status=${status}`);
       setList(res.data);
     } catch (err) {
       console.error("Failed to load ERPs:", err);
@@ -45,12 +45,11 @@ export default function ManageERPs() {
 
   const handleVerify = async () => {
     try {
-      await axios.put(`/erp/admin/${selectedERP._id}/verify`, {
-        action: "verify",
-        points: verifyPoints,
+      await axios.put(`/admin/erps/${selectedERP._id}/verify`, {
+        status: "verified",
         adminNote
       });
-      toast.success(`ERP verified with ${verifyPoints} points!`);
+      toast.success(`ERP verified successfully!`);
       setDialogOpen(false);
       loadData();
     } catch (err) {
@@ -60,8 +59,8 @@ export default function ManageERPs() {
 
   const handleReject = async () => {
     try {
-      await axios.put(`/erp/admin/${selectedERP._id}/verify`, {
-        action: "reject",
+      await axios.put(`/admin/erps/${selectedERP._id}/verify`, {
+        status: "rejected",
         adminNote
       });
       toast.error("ERP rejected!");
@@ -120,13 +119,22 @@ export default function ManageERPs() {
       )}
 
       {/* ERP Details Dialog */}
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="md" fullWidth>
+      <Dialog 
+        open={dialogOpen} 
+        onClose={() => setDialogOpen(false)} 
+        maxWidth="md" 
+        fullWidth
+        disableRestoreFocus
+        disableEnforceFocus={false}
+        aria-labelledby="erp-dialog-title"
+        aria-describedby="erp-dialog-description"
+      >
         {selectedERP && (
           <>
-            <DialogTitle>
+            <DialogTitle id="erp-dialog-title">
               ERP Details - {selectedERP.student?.name}
             </DialogTitle>
-            <DialogContent>
+            <DialogContent id="erp-dialog-description">
               <ERPDetailsView erp={selectedERP} />
               
               {tab === 0 && (

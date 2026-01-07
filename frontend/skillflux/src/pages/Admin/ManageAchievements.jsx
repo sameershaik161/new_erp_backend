@@ -5,6 +5,7 @@ import { Container, Typography, Paper, Button, Stack, TextField, Box, Chip, Circ
 import { toast } from "react-toastify";
 import { Psychology, TipsAndUpdates } from "@mui/icons-material";
 import { getFileUrl } from "../../config/api";
+import CertificateValidationPanel from "../../components/CertificateValidationPanel";
 
 export default function ManageAchievements() {
   const location = useLocation();
@@ -250,22 +251,41 @@ export default function ManageAchievements() {
                   </Collapse>
                 )}
                 
-                <Stack direction="row" spacing={2} alignItems="center">
-                  <TextField 
-                    label="Points" 
-                    type="number" 
-                    size="small"
-                    value={pointsInput[a._id] || 50}
-                    onChange={(e) => setPointsInput({ ...pointsInput, [a._id]: parseInt(e.target.value) })}
-                    sx={{ width: 100 }}
+                {/* Certificate Validation Panel */}
+                {a.status === 'pending' && (
+                  <CertificateValidationPanel 
+                    achievement={a} 
+                    onValidationComplete={(validation) => {
+                      // Update the achievement with validation results
+                      setList(prevList => 
+                        prevList.map(item => 
+                          item._id === a._id 
+                            ? { ...item, validationResult: validation }
+                            : item
+                        )
+                      );
+                    }}
                   />
-                  <Button variant="contained" color="success" onClick={() => approve(a._id)}>
-                    Approve
-                  </Button>
-                  <Button variant="outlined" color="error" onClick={() => reject(a._id)}>
-                    Reject
-                  </Button>
-                </Stack>
+                )}
+                
+                {a.status === 'pending' && (
+                  <Stack direction="row" spacing={2} alignItems="center">
+                    <TextField 
+                      label="Points" 
+                      type="number" 
+                      size="small"
+                      value={pointsInput[a._id] || 50}
+                      onChange={(e) => setPointsInput({ ...pointsInput, [a._id]: parseInt(e.target.value) })}
+                      sx={{ width: 100 }}
+                    />
+                    <Button variant="contained" color="success" onClick={() => approve(a._id)}>
+                      Approve
+                    </Button>
+                    <Button variant="outlined" color="error" onClick={() => reject(a._id)}>
+                      Reject
+                    </Button>
+                  </Stack>
+                )}
               </>
             )}
           </Paper>

@@ -76,10 +76,22 @@ export async function me(req, res) {
     const user = await User.findById(req.userId).select("-passwordHash");
     if (!user) return res.status(404).json({ message: "User not found" });
     
+    console.log("Auth me() - User data being sent:", {
+      id: user._id,
+      name: user.name,
+      year: user.year,
+      section: user.section,
+      department: user.department,
+      hasYear: !!user.year
+    });
+    
     // Calculate user's rank
     const rank = await User.countDocuments({ totalPoints: { $gt: user.totalPoints } }) + 1;
     
-    res.json({ ...user.toObject(), rank });
+    const responseData = { ...user.toObject(), rank };
+    console.log("Auth me() - Response includes year:", !!responseData.year);
+    
+    res.json(responseData);
   } catch (err) {
     console.error("Me route error:", err);
     res.status(500).json({ message: err.message });
@@ -90,15 +102,35 @@ export async function getLeaderboard(req, res) {
   try {
     const { year, department } = req.query;
     
+    console.log("=== LEADERBOARD DEBUG ===");
+    console.log("Query params received:", req.query);
+    console.log("Year filter:", year);
+    console.log("Department filter:", department);
+    
+    // First, let's check total students
+    const totalStudents = await User.countDocuments();
+    const thirdYearStudents = await User.countDocuments({ year: "III" });
+    
+    console.log(`Total students in database: ${totalStudents}`);
+    console.log(`III year students: ${thirdYearStudents}`);
+    
     // Build filter query
     const filter = {};
-    if (year) filter.year = year;
-    if (department) filter.department = department;
+    if (year) {
+      filter.year = year;
+      console.log("Adding year filter:", year);
+    }
+    if (department) {
+      filter.department = department;
+      console.log("Adding department filter:", department);
+    }
     
-    // Get filtered students sorted by points
+    console.log("Final filter object:", filter);
+    
+    // Get filtered students sorted by points (including 0 points)
     const leaderboard = await User.find(filter)
       .select("name rollNumber department section year totalPoints profilePicUrl")
-      .sort({ totalPoints: -1, name: 1 })
+      .sort({ totalPoints: -1, createdAt: 1 }) // Sort by points desc, then by creation date
       .limit(100); // Top 100 students
     
     // Add rank to each student and ensure totalPoints defaults to 0
@@ -107,6 +139,18 @@ export async function getLeaderboard(req, res) {
       totalPoints: student.totalPoints || 0,
       rank: index + 1
     }));
+    
+    console.log(`Leaderboard query filter:`, filter);
+    console.log(`Found ${leaderboard.length} students after filtering`);
+    if (leaderboard.length > 0) {
+      console.log(`Sample students:`, leaderboard.slice(0, 3).map(s => ({ 
+        name: s.name, 
+        year: s.year, 
+        section: s.section,
+        points: s.totalPoints || 0 
+      })));
+    }
+    console.log("=== END LEADERBOARD DEBUG ===");
     
     res.json(leaderboardWithRank);
   } catch (err) {
@@ -123,21 +167,39 @@ export async function getMyRank(req, res) {
     
     const userPoints = user.totalPoints || 0;
     
-    // Build filter query for rank calculation
-    const filter = { totalPoints: { $gt: userPoints } };
-    if (year) filter.year = year;
-    if (department) filter.department = department;
+    console.log("=== MY RANK DEBUG ===");
+    console.log("User year:", user.year);
+    console.log("Query year param:", year);
+    console.log("User points:", userPoints);
+    
+    // Use user's own year if no year filter provided in query
+    const filterYear = year || user.year;
+    const filterDept = department || user.department;
+    
+    console.log("Filtering rank by year:", filterYear);
+    console.log("Filtering rank by department:", filterDept);
+    
+    // Build filter query for rank calculation - MUST include year for proper ranking
+    const filter = { 
+      totalPoints: { $gt: userPoints },
+      year: filterYear // Always filter by year for rank calculation
+    };
+    if (filterDept) filter.department = filterDept;
     
     // Calculate rank - count how many students have MORE points in the filtered set
     const rank = await User.countDocuments(filter) + 1;
     
     // Count total students in filtered set
-    const countFilter = {};
-    if (year) countFilter.year = year;
-    if (department) countFilter.department = department;
+    const countFilter = { year: filterYear };
+    if (filterDept) countFilter.department = filterDept;
     const totalStudents = await User.countDocuments(countFilter);
     
     const percentile = totalStudents > 0 ? Math.round(((totalStudents - rank + 1) / totalStudents) * 100) : 0;
+    
+    console.log("Final rank:", rank);
+    console.log("Total students in year:", totalStudents);
+    console.log("Percentile:", percentile);
+    console.log("=== END MY RANK DEBUG ===");
     
     res.json({
       rank,
@@ -196,7 +258,7 @@ export async function uploadResume(req, res) {
 
 export async function updateProfile(req, res) {
   try {
-    const { name, socialLinks } = req.body;
+    const { name, year, section, socialLinks } = req.body;
     
     // Validate name if provided
     if (name !== undefined) {
@@ -204,6 +266,22 @@ export async function updateProfile(req, res) {
         return res.status(400).json({ message: "Name must be at least 2 characters long" });
       }
       req.user.name = name.trim();
+    }
+    
+    // Update year if provided
+    if (year !== undefined) {
+      if (!["I", "II", "III", "IV"].includes(year)) {
+        return res.status(400).json({ message: "Year must be I, II, III, or IV" });
+      }
+      req.user.year = year;
+    }
+    
+    // Update section if provided
+    if (section !== undefined) {
+      if (!["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S"].includes(section)) {
+        return res.status(400).json({ message: "Invalid section" });
+      }
+      req.user.section = section;
     }
     
     // Update social links if provided
