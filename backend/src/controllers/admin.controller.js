@@ -238,24 +238,75 @@ export async function getAllStudents(req, res) {
     console.log("📋 getAllStudents endpoint hit!");
     console.log("Admin:", req.admin?.username);
     
-    const { year } = req.query;
+    const { year, academicBatch, admissionYear } = req.query;
     const query = {};
+    
+    // Filter by year (I, II, III, IV)
     if (year) query.year = year;
     
+    // Filter by academic batch (e.g., "2023-2027")
+    if (academicBatch) query.academicBatch = academicBatch;
+    
+    // Filter by admission year (e.g., 2023)
+    if (admissionYear) query.admissionYear = parseInt(admissionYear);
+    
     const students = await User.find(query)
-      .select("name email rollNumber department section year totalPoints profilePicUrl achievements")
+      .select("name email rollNumber department section year totalPoints profilePicUrl achievements academicBatch admissionYear graduationYear socialLinks bannerUrl resumeUrl createdAt updatedAt")
       .populate("achievements")
       .sort({ totalPoints: -1, department: 1, section: 1, rollNumber: 1 });
     
-    // Add rank to each student
-    const rankedStudents = students.map((student, index) => ({
-      ...student.toObject(),
-      rank: index + 1
-    }));
+    // Get ERP data for all students
+    const ERP = (await import("../models/ERP.js")).default;
+    const studentIds = students.map(s => s._id);
+    const erpRecords = await ERP.find({ student: { $in: studentIds } })
+      .select("student currentSemester overallCGPA phoneNumber gender status fullName dateOfBirth bloodGroup fatherName motherName accommodationType address")
+      .lean();
+    
+    // Create a map of ERP data by student ID
+    const erpMap = {};
+    erpRecords.forEach(erp => {
+      erpMap[erp.student.toString()] = erp;
+    });
+    
+    // Add rank and ERP data to each student
+    const rankedStudents = students.map((student, index) => {
+      const studentObj = student.toObject();
+      const erpData = erpMap[student._id.toString()];
+      
+      return {
+        ...studentObj,
+        rank: index + 1,
+        erp: erpData ? {
+          currentSemester: erpData.currentSemester,
+          overallCGPA: erpData.overallCGPA,
+          phoneNumber: erpData.phoneNumber,
+          gender: erpData.gender,
+          status: erpData.status,
+          fullName: erpData.fullName,
+          dateOfBirth: erpData.dateOfBirth,
+          bloodGroup: erpData.bloodGroup,
+          fatherName: erpData.fatherName,
+          motherName: erpData.motherName,
+          accommodationType: erpData.accommodationType,
+          address: erpData.address
+        } : null
+      };
+    });
+    
+    // Get unique academic batches and admission years for filtering options
+    const uniqueBatches = await User.distinct("academicBatch");
+    const uniqueAdmissionYears = await User.distinct("admissionYear");
     
     console.log(`✅ Found ${rankedStudents.length} students`);
     
-    res.json({ students: rankedStudents, total: rankedStudents.length });
+    res.json({ 
+      students: rankedStudents, 
+      total: rankedStudents.length,
+      filterOptions: {
+        academicBatches: uniqueBatches.filter(b => b).sort().reverse(),
+        admissionYears: uniqueAdmissionYears.filter(y => y).sort().reverse()
+      }
+    });
   } catch (err) {
     console.error("❌ Get all students error:", err);
     res.status(500).json({ message: err.message });
@@ -651,23 +702,49 @@ export async function testEmail(req, res) {
 // ERP Management Functions
 export async function getAllERPs(req, res) {
   try {
-    const { status, year } = req.query;
-    const query = {};
+    console.log("📋 getAllERPs endpoint hit!");
+    const { status, year, academicBatch, admissionYear, department } = req.query;
     
-    if (status) query.status = status;
+    // First build student filter
+    const studentQuery = {};
+    if (year) studentQuery.year = year;
+    if (academicBatch) studentQuery.academicBatch = academicBatch;
+    if (admissionYear) studentQuery.admissionYear = parseInt(admissionYear);
+    if (department) studentQuery.department = department;
     
-    let erpQuery = await (await import("../models/ERP.js")).default.find(query)
-      .populate("student", "name rollNumber section year email")
-      .sort({ submittedAt: -1, createdAt: -1 });
-    
-    // Filter by year if specified
-    if (year) {
-      erpQuery = erpQuery.filter(erp => erp.student?.year == year);
+    // Get matching students if filters are applied
+    let studentIds = null;
+    if (Object.keys(studentQuery).length > 0) {
+      const matchingStudents = await User.find(studentQuery).select('_id');
+      studentIds = matchingStudents.map(s => s._id);
     }
     
-    res.json(erpQuery);
+    // Build ERP query
+    const erpQuery = {};
+    if (status) erpQuery.status = status;
+    if (studentIds) erpQuery.student = { $in: studentIds };
+    
+    const erps = await (await import("../models/ERP.js")).default.find(erpQuery)
+      .populate("student", "name rollNumber section year email department academicBatch admissionYear graduationYear totalPoints")
+      .populate("verifiedBy", "username")
+      .sort({ submittedAt: -1, createdAt: -1 });
+    
+    // Get filter options
+    const uniqueBatches = await User.distinct("academicBatch");
+    const uniqueAdmissionYears = await User.distinct("admissionYear");
+    
+    console.log(`✅ Found ${erps.length} ERPs`);
+    
+    res.json({
+      erps,
+      total: erps.length,
+      filterOptions: {
+        academicBatches: uniqueBatches.filter(b => b).sort().reverse(),
+        admissionYears: uniqueAdmissionYears.filter(y => y).sort().reverse()
+      }
+    });
   } catch (err) {
-    console.error("Get ERPs error:", err);
+    console.error("❌ Get ERPs error:", err);
     res.status(500).json({ message: err.message });
   }
 }

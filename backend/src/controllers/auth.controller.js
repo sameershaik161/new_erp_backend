@@ -4,12 +4,24 @@ import User from "../models/User.js";
 
 export async function register(req, res) {
   try {
-    const { name, email, rollNumber, password, department, section, year } = req.body;
+    const { name, email, rollNumber, password, department, section, year, admissionYear } = req.body;
     
     // Check for missing fields
-    if (!name || !email || !rollNumber || !password || !department || !section || !year) {
+    if (!name || !email || !rollNumber || !password || !department || !section || !year || !admissionYear) {
       return res.status(400).json({ message: "All fields are required" });
     }
+    
+    // Validate admission year
+    const currentYear = new Date().getFullYear();
+    const admissionYearNum = parseInt(admissionYear);
+    
+    if (admissionYearNum < 2020 || admissionYearNum > currentYear + 1) {
+      return res.status(400).json({ message: "Please enter a valid admission year" });
+    }
+    
+    // Calculate graduation year (4-year B.Tech program)
+    const graduationYear = admissionYearNum + 4;
+    const academicBatch = `${admissionYearNum}-${graduationYear}`;
     
     // Validate email format
     const emailRegex = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
@@ -29,9 +41,33 @@ export async function register(req, res) {
     
     // Hash password and create user
     const hash = await bcrypt.hash(password, 12);
-    const user = await User.create({ name, email, rollNumber, passwordHash: hash, department, section, year });
+    const user = await User.create({ 
+      name, 
+      email, 
+      rollNumber, 
+      passwordHash: hash, 
+      department, 
+      section, 
+      year,
+      admissionYear: admissionYearNum,
+      graduationYear,
+      academicBatch
+    });
+    
     const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES || "7d" });
-    res.status(201).json({ token, user: { id: user._id, name: user.name, email: user.email, department: user.department, section: user.section } });
+    res.status(201).json({ 
+      token, 
+      user: { 
+        id: user._id, 
+        name: user.name, 
+        email: user.email, 
+        department: user.department, 
+        section: user.section,
+        academicBatch: user.academicBatch,
+        admissionYear: user.admissionYear,
+        graduationYear: user.graduationYear
+      } 
+    });
   } catch (err) {
     console.error("Registration error:", err);
     res.status(500).json({ message: err.message });
@@ -168,9 +204,11 @@ export async function getMyRank(req, res) {
     const userPoints = user.totalPoints || 0;
     
     console.log("=== MY RANK DEBUG ===");
+    console.log("User:", user.name);
     console.log("User year:", user.year);
     console.log("Query year param:", year);
     console.log("User points:", userPoints);
+    console.log("User ID:", user._id.toString());
     
     // Use user's own year if no year filter provided in query
     const filterYear = year || user.year;
@@ -179,21 +217,32 @@ export async function getMyRank(req, res) {
     console.log("Filtering rank by year:", filterYear);
     console.log("Filtering rank by department:", filterDept);
     
-    // Build filter query for rank calculation - MUST include year for proper ranking
-    const filter = { 
-      totalPoints: { $gt: userPoints },
-      year: filterYear // Always filter by year for rank calculation
-    };
+    // Build filter query - same as leaderboard
+    const filter = {};
+    if (filterYear) filter.year = filterYear;
     if (filterDept) filter.department = filterDept;
     
-    // Calculate rank - count how many students have MORE points in the filtered set
-    const rank = await User.countDocuments(filter) + 1;
+    console.log("Filter:", filter);
+    
+    // Get ALL students with the same filter and sort them the same way as leaderboard
+    // This ensures rank calculation matches the leaderboard display
+    const allStudents = await User.find(filter)
+      .select("_id totalPoints")
+      .sort({ totalPoints: -1, createdAt: 1 }); // Same sort as leaderboard
+    
+    console.log("Total students found:", allStudents.length);
+    
+    // Find user's position in the sorted list
+    const userPosition = allStudents.findIndex(s => s._id.toString() === user._id.toString());
+    const rank = userPosition + 1; // Convert 0-based index to 1-based rank
+    
+    console.log("User position in sorted list:", userPosition);
+    console.log("User rank:", rank);
     
     // Count total students in filtered set
-    const countFilter = { year: filterYear };
-    if (filterDept) countFilter.department = filterDept;
-    const totalStudents = await User.countDocuments(countFilter);
+    const totalStudents = allStudents.length;
     
+    // Calculate percentile
     const percentile = totalStudents > 0 ? Math.round(((totalStudents - rank + 1) / totalStudents) * 100) : 0;
     
     console.log("Final rank:", rank);

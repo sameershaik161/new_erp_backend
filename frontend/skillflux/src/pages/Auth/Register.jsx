@@ -10,12 +10,24 @@ import registerIllustration from "../../assets/register-illustration.svg";
 export default function Register() {
   const navigate = useNavigate();
   const [form, setForm] = useState({
-    name: "", email: "", rollNumber: "", password: "", department: "", section: "", year: ""
+    name: "", email: "", rollNumber: "", password: "", department: "", section: "", year: "", admissionYear: ""
   });
   const [emailError, setEmailError] = useState("");
+  const [graduationYear, setGraduationYear] = useState("");
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
+    
+    // Calculate graduation year when admission year changes
+    if (e.target.name === "admissionYear" && e.target.value) {
+      const admYear = parseInt(e.target.value);
+      if (!isNaN(admYear) && admYear >= 2000 && admYear <= 2100) {
+        const gradYear = admYear + 4;
+        setGraduationYear(gradYear);
+      } else {
+        setGraduationYear("");
+      }
+    }
     
     // Validate email on change
     if (e.target.name === "email") {
@@ -455,6 +467,60 @@ export default function Register() {
             <MenuItem key={yr} value={yr}>{yr}</MenuItem>
           ))}
         </TextField>
+
+        {/* Admission Year (From) */}
+        <TextField 
+          fullWidth 
+          label="Admission Year" 
+          name="admissionYear" 
+          type="number"
+          value={form.admissionYear} 
+          onChange={handleChange} 
+          margin="normal" 
+          required
+          placeholder="2028"
+          inputProps={{
+            min: 2000,
+            max: 2100,
+            step: 1
+          }}
+          helperText="Enter the year you were admitted to college"
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <GraduationCap className="w-5 h-5 text-gray-400" />
+              </InputAdornment>
+            ),
+          }}
+          sx={{
+            '& .MuiOutlinedInput-root': {
+              borderRadius: '12px',
+              backgroundColor: '#F9FAFB',
+              '&:hover': {
+                backgroundColor: '#F3F4F6'
+              },
+              '&.Mui-focused': {
+                backgroundColor: 'white'
+              }
+            },
+          }}
+        />
+
+        {/* Expected Graduation Year (To) - Auto-calculated */}
+        {graduationYear && (
+          <Box sx={{ 
+            mt: 2, 
+            mb: 1,
+            p: 2, 
+            backgroundColor: '#EEF2FF', 
+            borderRadius: '12px',
+            border: '1px solid #C7D2FE'
+          }}>
+            <Typography variant="body2" sx={{ color: '#4F46E5', fontWeight: 600 }}>
+              Expected Graduation: {graduationYear} (Academic Batch: {form.admissionYear}-{graduationYear})
+            </Typography>
+          </Box>
+        )}
 
               <Button 
                 fullWidth 

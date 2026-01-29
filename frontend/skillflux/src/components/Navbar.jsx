@@ -20,7 +20,6 @@ export default function Navbar() {
 
   const studentLinks = [
     { to: "/dashboard", label: "Dashboard", icon: Home },
-    { to: "/add", label: "Add Achievement", icon: Plus },
     { to: "/announcements", label: "Announcements", icon: Megaphone, badge: "New" },
     { to: "/update-erp", label: "ERP", icon: FileText },
     { to: "/profile", label: "Profile", icon: User },
@@ -37,10 +36,10 @@ export default function Navbar() {
   const links = user?.role === "admin" ? adminLinks : studentLinks;
 
   return (
-    <AppBar 
-      position="sticky" 
+    <AppBar
+      position="sticky"
       elevation={0}
-      sx={{ 
+      sx={{
         background: '#6366F1',
         borderBottom: 'none',
         boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)'
@@ -64,10 +63,10 @@ export default function Navbar() {
               border: '2px solid rgba(255, 255, 255, 0.3)'
             }}
           />
-          <Typography 
-            variant="h6" 
+          <Typography
+            variant="h6"
             className="font-semibold text-white"
-            sx={{ 
+            sx={{
               display: { xs: 'none', sm: 'block' },
               fontFamily: 'Inter',
               fontSize: '1.125rem',
@@ -76,10 +75,10 @@ export default function Navbar() {
           >
             Vignan's Student Achievement Portal
           </Typography>
-          <Typography 
-            variant="h6" 
+          <Typography
+            variant="h6"
             className="font-bold text-white"
-            sx={{ 
+            sx={{
               display: { xs: 'block', sm: 'none' },
               fontSize: '1.1rem'
             }}
@@ -119,10 +118,10 @@ export default function Navbar() {
                       }}
                       startIcon={<Icon className="w-4 h-4" />}
                       endIcon={link.badge && (
-                        <Chip 
-                          label={link.badge} 
-                          size="small" 
-                          className="ml-1 bg-yellow-400 text-gray-900 font-bold" 
+                        <Chip
+                          label={link.badge}
+                          size="small"
+                          className="ml-1 bg-yellow-400 text-gray-900 font-bold"
                           sx={{ height: 18, fontSize: '0.65rem' }}
                         />
                       )}
@@ -141,8 +140,8 @@ export default function Navbar() {
                   onClick={(e) => setAnchorEl(e.currentTarget)}
                   className="p-0"
                 >
-                  <Avatar 
-                    sx={{ 
+                  <Avatar
+                    sx={{
                       width: 36,
                       height: 36,
                       fontSize: '0.9rem',
@@ -240,7 +239,7 @@ export default function Navbar() {
                       {user.name || user.username}
                     </Typography>
                   </Box>
-                  
+
                   {links.map((link) => {
                     const Icon = link.icon;
                     const isActive = location.pathname === link.to;
@@ -254,20 +253,19 @@ export default function Navbar() {
                           component={Link}
                           to={link.to}
                           fullWidth
-                          className={`justify-start mb-1 px-4 py-3 rounded-xl ${
-                            isActive 
-                              ? 'bg-white/20 text-white' 
+                          className={`justify-start mb-1 px-4 py-3 rounded-xl ${isActive
+                              ? 'bg-white/20 text-white'
                               : 'text-white/80 hover:bg-white/10'
-                          }`}
+                            }`}
                           startIcon={<Icon className="w-5 h-5" />}
                           onClick={() => setMobileOpen(false)}
                         >
                           {link.label}
                           {link.badge && (
-                            <Chip 
-                              label={link.badge} 
-                              size="small" 
-                              className="ml-auto bg-yellow-400 text-gray-900" 
+                            <Chip
+                              label={link.badge}
+                              size="small"
+                              className="ml-auto bg-yellow-400 text-gray-900"
                             />
                           )}
                         </Button>
@@ -276,7 +274,7 @@ export default function Navbar() {
                   })}
 
                   <Divider className="my-3 bg-white/20" />
-                  
+
                   <Button
                     fullWidth
                     onClick={handleLogout}

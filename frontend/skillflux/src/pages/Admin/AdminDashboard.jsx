@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Container, Typography, Grid, Paper, Card, Box, Button, Avatar, Chip, IconButton, LinearProgress, Skeleton, Badge } from "@mui/material";
+import { Container, Typography, Grid, Paper, Card, Box, Button, Avatar, Chip, IconButton, LinearProgress, Skeleton, Badge, Dialog, DialogTitle, DialogContent, List, ListItem, ListItemButton, ListItemIcon, ListItemText } from "@mui/material";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import axios from "../../api/axiosInstance";
@@ -14,6 +14,7 @@ import {
 export default function AdminDashboard() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [pendingDialogOpen, setPendingDialogOpen] = useState(false);
   const [stats, setStats] = useState({
     totalStudents: 0,
     totalAchievements: 0,
@@ -111,12 +112,13 @@ export default function AdminDashboard() {
     },
     {
       title: "Pending Approvals",
-      value: stats.pendingApprovals,
+      value: (stats.pendingApprovals || 0) + (stats.pendingERPs || 0),
       icon: Clock,
       color: "bg-blue-900",
       bgColor: "bg-white",
       badge: "Urgent",
-      trend: "neutral"
+      trend: "neutral",
+      subtitle: `${stats.pendingApprovals || 0} Achievements, ${stats.pendingERPs || 0} ERPs`
     },
     {
       title: "Total Points",
@@ -195,7 +197,7 @@ export default function AdminDashboard() {
                       } else if (stat.title === "Total Achievements") {
                         navigate('/admin/students', { state: { filterType: 'withAchievements' } });
                       } else if (stat.title === "Pending Approvals") {
-                        navigate('/admin/manage', { state: { filterStatus: 'pending' } });
+                        setPendingDialogOpen(true);
                       }
                     }}
                     sx={{
@@ -243,6 +245,11 @@ export default function AdminDashboard() {
                     <Typography variant="body2" className="text-gray-600">
                       {stat.title}
                     </Typography>
+                    {stat.subtitle && (
+                      <Typography variant="caption" className="text-gray-500 block mt-1">
+                        {stat.subtitle}
+                      </Typography>
+                    )}
                   </Card>
                 </motion.div>
               </Grid>
@@ -272,7 +279,15 @@ export default function AdminDashboard() {
                       >
                         <Card 
                           elevation={0}
-                          onClick={() => navigate(action.to)}
+                          onClick={() => {
+                            if (action.label === "Manage Achievements") {
+                              navigate(action.to, { state: { filterStatus: 'pending' } });
+                            } else if (action.label === "Manage ERPs") {
+                              navigate(action.to, { state: { filterStatus: 'submitted' } });
+                            } else {
+                              navigate(action.to);
+                            }
+                          }}
                           sx={{
                             p: 2.5,
                             cursor: 'pointer',
@@ -457,6 +472,131 @@ export default function AdminDashboard() {
               </Card>
             </Grid>
           </Grid>
+
+          {/* Pending Approvals Dialog */}
+          <Dialog 
+            open={pendingDialogOpen} 
+            onClose={() => setPendingDialogOpen(false)}
+            maxWidth="sm"
+            fullWidth
+          >
+            <DialogTitle sx={{ 
+              backgroundColor: '#6366F1', 
+              color: 'white',
+              fontWeight: 600
+            }}>
+              Pending Approvals
+            </DialogTitle>
+            <DialogContent sx={{ p: 0 }}>
+              <List>
+                <ListItem disablePadding>
+                  <ListItemButton 
+                    onClick={() => {
+                      setPendingDialogOpen(false);
+                      navigate('/admin/manage', { state: { filterStatus: 'pending' } });
+                    }}
+                    sx={{
+                      py: 2,
+                      px: 3,
+                      '&:hover': {
+                        backgroundColor: '#F9FAFB'
+                      }
+                    }}
+                  >
+                    <ListItemIcon>
+                      <Box sx={{ 
+                        p: 1.5, 
+                        backgroundColor: '#EEF2FF', 
+                        borderRadius: '8px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}>
+                        <Trophy className="w-5 h-5" style={{ color: '#6366F1' }} />
+                      </Box>
+                    </ListItemIcon>
+                    <ListItemText 
+                      primary={
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+                            Pending Achievements
+                          </Typography>
+                          {stats.pendingApprovals > 0 && (
+                            <Chip 
+                              label={stats.pendingApprovals}
+                              size="small"
+                              sx={{
+                                backgroundColor: '#EF4444',
+                                color: 'white',
+                                fontWeight: 600,
+                                minWidth: '24px',
+                                height: '24px'
+                              }}
+                            />
+                          )}
+                        </Box>
+                      }
+                      secondary={`${stats.pendingApprovals || 0} achievement${stats.pendingApprovals !== 1 ? 's' : ''} awaiting review`}
+                    />
+                    <ChevronRight className="w-5 h-5 text-gray-400" />
+                  </ListItemButton>
+                </ListItem>
+                
+                <ListItem disablePadding>
+                  <ListItemButton 
+                    onClick={() => {
+                      setPendingDialogOpen(false);
+                      navigate('/admin/manage-erp', { state: { filterStatus: 'submitted' } });
+                    }}
+                    sx={{
+                      py: 2,
+                      px: 3,
+                      '&:hover': {
+                        backgroundColor: '#F9FAFB'
+                      }
+                    }}
+                  >
+                    <ListItemIcon>
+                      <Box sx={{ 
+                        p: 1.5, 
+                        backgroundColor: '#DBEAFE', 
+                        borderRadius: '8px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}>
+                        <FileText className="w-5 h-5" style={{ color: '#3B82F6' }} />
+                      </Box>
+                    </ListItemIcon>
+                    <ListItemText 
+                      primary={
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+                            Pending ERPs
+                          </Typography>
+                          {stats.pendingERPs > 0 && (
+                            <Chip 
+                              label={stats.pendingERPs}
+                              size="small"
+                              sx={{
+                                backgroundColor: '#F59E0B',
+                                color: 'white',
+                                fontWeight: 600,
+                                minWidth: '24px',
+                                height: '24px'
+                              }}
+                            />
+                          )}
+                        </Box>
+                      }
+                      secondary={`${stats.pendingERPs || 0} ERP${stats.pendingERPs !== 1 ? 's' : ''} awaiting verification`}
+                    />
+                    <ChevronRight className="w-5 h-5 text-gray-400" />
+                  </ListItemButton>
+                </ListItem>
+              </List>
+            </DialogContent>
+          </Dialog>
         </motion.div>
       </Container>
     </Box>

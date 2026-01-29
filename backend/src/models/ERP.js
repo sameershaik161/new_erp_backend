@@ -14,6 +14,7 @@ const semesterSchema = new mongoose.Schema({
   semesterName: { type: String, required: true }, // e.g., "1-1", "1-2", "2-1"
   year: { type: Number, required: true }, // 1, 2, 3, 4
   semesterNumber: { type: Number, required: true }, // 1 or 2
+  academicYear: String, // e.g., "2023-24"
   courses: [courseSchema],
   sgpa: { type: Number, min: 0, max: 10 }, // Semester GPA
   totalCredits: Number
@@ -28,6 +29,16 @@ const projectSchema = new mongoose.Schema({
   role: String,
   link: String,
   certificateUrl: String
+}, { _id: false });
+
+const competitiveExamSchema = new mongoose.Schema({
+  examName: { type: String, required: true },
+  year: Number,
+  boardOrConductingBody: String,
+  score: String,
+  rank: String,
+  percentile: String,
+  remarks: String
 }, { _id: false });
 
 // Schema for internships
@@ -86,6 +97,13 @@ const erpSchema = new mongoose.Schema({
     min: 1, 
     max: 4 
   },
+  
+  // Academic Year Context (from User)
+  admissionYear: Number, // e.g., 2023
+  graduationYear: Number, // e.g., 2027
+  academicBatch: String, // e.g., "2023-2027"
+  currentAcademicYear: String, // e.g., "2025-2026"
+  
   semesters: [semesterSchema],
   overallCGPA: { type: Number, min: 0, max: 10 },
   
@@ -99,6 +117,8 @@ const erpSchema = new mongoose.Schema({
   intermediateCollegeName: String, // Added college name
   intermediateYear: Number,
   intermediateProofUrl: String, // File upload for intermediate certificate
+
+  competitiveExams: [competitiveExamSchema],
   
   // 10th Standard Details - New Section
   tenthPercentage: { 
@@ -130,6 +150,16 @@ const erpSchema = new mongoose.Schema({
     match: /^[0-9]{10}$/
   },
   email: String,
+  dateOfBirth: Date,
+  gender: {
+    type: String,
+    enum: ["male", "female", "other"]
+  },
+  bloodGroup: String,
+  category: String,
+  religion: String,
+  nationality: String,
+  aadhaarNumber: String,
   
   // Father Details
   fatherName: String,
@@ -259,7 +289,7 @@ const erpSchema = new mongoose.Schema({
 erpSchema.pre('save', function(next) {
   if (this.semesters && this.semesters.length > 0) {
     const totalSGPA = this.semesters.reduce((sum, sem) => sum + (sem.sgpa || 0), 0);
-    this.overallCGPA = (totalSGPA / this.semesters.length).toFixed(2);
+    this.overallCGPA = Number((totalSGPA / this.semesters.length).toFixed(2));
   }
   next();
 });

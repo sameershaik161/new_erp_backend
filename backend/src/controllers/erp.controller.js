@@ -6,14 +6,37 @@ export async function getMyERP(req, res) {
   try {
     let erp = await ERP.findOne({ student: req.user._id });
     
-    // If no ERP exists, create a draft one
+    // If no ERP exists, create a draft one with academic year context
     if (!erp) {
+      // Get current academic year
+      const now = new Date();
+      const currentMonth = now.getMonth() + 1; // 1-12
+      const currentYear = now.getFullYear();
+      
+      // Academic year runs from June to May (6-5)
+      let academicYearStart, academicYearEnd;
+      if (currentMonth >= 6) {
+        // June-December: Academic year starts this year
+        academicYearStart = currentYear;
+        academicYearEnd = currentYear + 1;
+      } else {
+        // January-May: Academic year started last year
+        academicYearStart = currentYear - 1;
+        academicYearEnd = currentYear;
+      }
+      
+      const currentAcademicYear = `${academicYearStart}-${academicYearEnd}`;
+      
       erp = await ERP.create({
         student: req.user._id,
         currentSemester: "1-1",
         currentYear: 1,
         phoneNumber: "0000000000", // placeholder
-        status: "draft"
+        status: "draft",
+        admissionYear: req.user.admissionYear,
+        graduationYear: req.user.graduationYear,
+        academicBatch: req.user.academicBatch,
+        currentAcademicYear
       });
     }
     
@@ -145,15 +168,40 @@ export async function submitERP(req, res) {
 // Admin: Get all submitted ERPs
 export async function getAllERPs(req, res) {
   try {
-    const { status } = req.query;
-    const query = status ? { status } : {};
+    const { status, academicBatch, admissionYear } = req.query;
+    let query = {};
+    
+    // Filter by status
+    if (status) {
+      query.status = status;
+    }
+    
+    // Filter by academic batch (e.g., "2023-2027")
+    if (academicBatch) {
+      query.academicBatch = academicBatch;
+    }
+    
+    // Filter by admission year (e.g., 2023)
+    if (admissionYear) {
+      query.admissionYear = parseInt(admissionYear);
+    }
     
     const erps = await ERP.find(query)
-      .populate("student", "name rollNumber email section year totalPoints")
+      .populate("student", "name rollNumber email section year totalPoints academicBatch admissionYear graduationYear")
       .populate("verifiedBy", "username")
       .sort({ submittedAt: -1 });
     
-    res.json(erps);
+    // Get unique academic batches for filtering options
+    const uniqueBatches = await ERP.distinct("academicBatch");
+    const uniqueAdmissionYears = await ERP.distinct("admissionYear");
+    
+    res.json({
+      erps,
+      filterOptions: {
+        academicBatches: uniqueBatches.sort().reverse(),
+        admissionYears: uniqueAdmissionYears.sort().reverse()
+      }
+    });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

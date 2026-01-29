@@ -22,6 +22,7 @@ export default function Dashboard() {
   const [stats, setStats] = useState({
     totalPoints: 0,
     rank: 0,
+    percentile: 0,
     totalAchievements: 0,
     pendingCount: 0,
     approvedCount: 0,
@@ -129,6 +130,9 @@ export default function Dashboard() {
         });
       
       console.log("Dashboard: Rank response:", rankRes.data);
+      console.log("Dashboard: Rank value:", rankRes.data.rank);
+      console.log("Dashboard: Percentile value:", rankRes.data.percentile);
+      console.log("Dashboard: Total Students:", rankRes.data.totalStudents);
       
       console.log("Dashboard: Points comparison:", {
         userTotalPoints: user?.totalPoints || 0,
@@ -136,14 +140,18 @@ export default function Dashboard() {
         difference: (user?.totalPoints || 0) - calculatedTotalPoints
       });
       
-      setStats({
+      const newStats = {
         totalPoints: user?.totalPoints || 0, // Use user's database totalPoints for consistency
         rank: rankRes.data.rank || 0,
+        percentile: rankRes.data.percentile || 0,
         totalAchievements: achievementsRes.data.length,
         pendingCount: pending.length,
         approvedCount: approved.length,
         monthlyGrowth: 12.5 // Mock growth
-      });
+      };
+      
+      console.log("Dashboard: Setting stats to:", newStats);
+      setStats(newStats);
       
       // Fetch activities after achievements load
       fetchActivities();
@@ -215,7 +223,7 @@ export default function Dashboard() {
       value: `#${stats.rank}`, 
       icon: Medal, 
       color: "#1E3A8A",
-      subtitle: "Top 10%"
+      subtitle: stats.percentile > 0 ? `Top ${stats.percentile}%` : ""
     },
     { 
       title: "Achievements", 

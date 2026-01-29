@@ -31,6 +31,12 @@ const userSchema = new mongoose.Schema({
     required: true
   },
   year: { type: String, enum: ["I","II","III","IV"], required: true },
+  
+  // Academic Year Information
+  admissionYear: { type: Number, required: true }, // e.g., 2023
+  graduationYear: { type: Number, required: true }, // e.g., 2027
+  academicBatch: { type: String, required: true }, // e.g., "2023-2027"
+  
   profilePicUrl: { type: String, default: "" },
   bannerUrl: { type: String, default: "" },
   resumeUrl: { type: String, default: "" },
