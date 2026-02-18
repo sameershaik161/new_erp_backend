@@ -332,30 +332,47 @@ export default function ManageERPs() {
   };
 
   const handleExportCSV = () => {
+    // Get only the selected fields
+    const selectedFieldKeys = availableFields.filter(field => selectedFields[field.key]);
+    
+    if (selectedFieldKeys.length === 0) {
+      toast.error("Please select at least one field to export");
+      return;
+    }
+
+    // Helper function to escape CSV values
+    const escapeCSVValue = (value) => {
+      if (value === null || value === undefined) return '';
+      const stringValue = String(value);
+      // If value contains comma, quote, or newline, wrap in quotes and escape existing quotes
+      if (stringValue.includes(',') || stringValue.includes('"') || stringValue.includes('\n')) {
+        return `"${stringValue.replace(/"/g, '""')}"`;
+      }
+      return stringValue;
+    };
+
+    // Create header row from selected fields
+    const headers = selectedFieldKeys.map(field => escapeCSVValue(field.label));
+    
+    // Create data rows using the getFieldValue function
+    const dataRows = filteredERPs.map(erp => {
+      return selectedFieldKeys.map(field => escapeCSVValue(getFieldValue(erp, field.key)));
+    });
+
+    // Combine headers and data
     const csvContent = [
-      ['Student Name', 'Roll Number', 'Department', 'Year', 'Academic Batch', 'Status', 'Current Semester', 'CGPA', 'Submitted At'].join(','),
-      ...filteredERPs.map(e =>
-        [
-          e.student?.name || '',
-          e.student?.rollNumber || '',
-          e.student?.department || '',
-          e.student?.year || '',
-          e.student?.academicBatch || '',
-          e.status || '',
-          e.currentSemester || '',
-          e.cgpa || '',
-          e.submittedAt ? new Date(e.submittedAt).toLocaleDateString() : ''
-        ].join(',')
-      )
+      headers.join(','),
+      ...dataRows.map(row => row.join(','))
     ].join('\n');
 
-    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `erps_${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
-    toast.success(`Exported ${filteredERPs.length} ERPs`);
+    window.URL.revokeObjectURL(url);
+    toast.success(`Exported ${filteredERPs.length} ERPs with ${selectedFieldKeys.length} fields`);
     handleCloseFieldSelector();
   };
 

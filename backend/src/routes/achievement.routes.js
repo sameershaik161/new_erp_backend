@@ -9,7 +9,8 @@ import {
   deleteAchievement,
   getAllAchievements,
   approveAchievement,
-  rejectAchievement
+  rejectAchievement,
+  exportApprovedAchievements
 } from "../controllers/achievement.controller.js";
 
 const router = express.Router();
@@ -22,6 +23,7 @@ router.delete("/:id", authStudent, deleteAchievement);
 
 // Admin routes
 router.get("/admin/all", authAdmin, getAllAchievements);
+router.get("/admin/export", authAdmin, exportApprovedAchievements);
 router.put("/admin/:id/approve", authAdmin, approveAchievement);
 router.put("/admin/:id/reject", authAdmin, rejectAchievement);
 

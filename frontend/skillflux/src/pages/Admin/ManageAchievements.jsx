@@ -68,17 +68,17 @@ export default function ManageAchievements() {
     try {
       setAnalyzingId(achievement._id);
       console.log("Analyzing achievement:", achievement);
-      
+
       const res = await axios.post("/admin/analyze-certificate", {
         title: achievement.title || "",
         description: achievement.description || "",
         category: achievement.category || "",
         level: achievement.level || ""
       });
-      
+
       console.log("AI Analysis response:", res.data);
       setAiAnalysis({ ...aiAnalysis, [achievement._id]: res.data });
-      
+
       // Auto-set recommended points
       if (res.data.recommended_points) {
         setPointsInput({ ...pointsInput, [achievement._id]: res.data.recommended_points });
@@ -96,7 +96,7 @@ export default function ManageAchievements() {
   return (
     <Container sx={{ mt: 4 }}>
       <Typography variant="h5" gutterBottom>Manage Achievements</Typography>
-      
+
       <Tabs value={tab} onChange={(e, v) => setTab(v)} sx={{ mb: 2 }}>
         <Tab label="Pending" />
         <Tab label="Approved" />
@@ -152,10 +152,10 @@ export default function ManageAchievements() {
                   <Box sx={{ mt: 1 }}>
                     <Typography variant="body2"><strong>Proof Files:</strong></Typography>
                     {a.proofFiles.map((file, idx) => (
-                      <a 
+                      <a
                         key={idx}
-                        href={getFileUrl(file)} 
-                        target="_blank" 
+                        href={getFileUrl(file)}
+                        target="_blank"
                         rel="noopener noreferrer"
                         style={{ marginRight: '12px', display: 'inline-block', marginTop: '4px' }}
                       >
@@ -171,11 +171,11 @@ export default function ManageAchievements() {
                 )}
               </Box>
             </Stack>
-            
+
             {tab === 0 && (
               <>
                 <Divider sx={{ my: 2 }} />
-                <Button 
+                <Button
                   startIcon={analyzingId === a._id ? <CircularProgress size={16} /> : <Psychology />}
                   variant="outlined"
                   color="info"
@@ -186,7 +186,7 @@ export default function ManageAchievements() {
                 >
                   {analyzingId === a._id ? "Analyzing..." : "🤖 AI Analyze Certificate"}
                 </Button>
-                
+
                 {aiAnalysis[a._id] && (
                   <Collapse in={Boolean(aiAnalysis[a._id])}>
                     <Paper sx={{ p: 2, mb: 2, bgcolor: "info.light", color: "info.contrastText" }}>
@@ -194,14 +194,14 @@ export default function ManageAchievements() {
                         <TipsAndUpdates fontSize="small" sx={{ verticalAlign: "middle", mr: 1 }} />
                         AI Assessment
                       </Typography>
-                      
+
                       <Box sx={{ mb: 2 }}>
                         <Typography variant="body2" fontWeight={600}>
                           Credibility Score: {aiAnalysis[a._id].credibility_score}/100
                         </Typography>
-                        <LinearProgress 
-                          variant="determinate" 
-                          value={aiAnalysis[a._id].credibility_score} 
+                        <LinearProgress
+                          variant="determinate"
+                          value={aiAnalysis[a._id].credibility_score}
                           sx={{ mt: 0.5, height: 8, borderRadius: 1 }}
                           color={aiAnalysis[a._id].credibility_score >= 80 ? "success" : aiAnalysis[a._id].credibility_score >= 60 ? "primary" : "warning"}
                         />
@@ -210,15 +210,15 @@ export default function ManageAchievements() {
                           <Chip label={`AI Confidence: ${aiAnalysis[a._id].ai_confidence}`} size="small" />
                         </Stack>
                       </Box>
-                      
+
                       <Typography variant="body2" sx={{ mb: 1 }}>
                         <strong>Summary:</strong> {aiAnalysis[a._id].summary}
                       </Typography>
-                      
+
                       <Typography variant="body2" sx={{ mb: 1 }}>
                         <strong>Recommended Points:</strong> {aiAnalysis[a._id].recommended_points}
                       </Typography>
-                      
+
                       {aiAnalysis[a._id].key_highlights?.length > 0 && (
                         <Box sx={{ mb: 1 }}>
                           <Typography variant="body2"><strong>Key Highlights:</strong></Typography>
@@ -227,7 +227,7 @@ export default function ManageAchievements() {
                           ))}
                         </Box>
                       )}
-                      
+
                       {aiAnalysis[a._id].skills_identified?.length > 0 && (
                         <Box sx={{ mb: 1 }}>
                           <Typography variant="body2"><strong>Skills Identified:</strong></Typography>
@@ -238,7 +238,7 @@ export default function ManageAchievements() {
                           </Stack>
                         </Box>
                       )}
-                      
+
                       {aiAnalysis[a._id].red_flags?.length > 0 && (
                         <Alert severity="warning" sx={{ mt: 1 }}>
                           <strong>Red Flags:</strong>
@@ -250,16 +250,16 @@ export default function ManageAchievements() {
                     </Paper>
                   </Collapse>
                 )}
-                
+
                 {/* Certificate Validation Panel */}
                 {a.status === 'pending' && (
-                  <CertificateValidationPanel 
-                    achievement={a} 
+                  <CertificateValidationPanel
+                    achievement={a}
                     onValidationComplete={(validation) => {
                       // Update the achievement with validation results
-                      setList(prevList => 
-                        prevList.map(item => 
-                          item._id === a._id 
+                      setList(prevList =>
+                        prevList.map(item =>
+                          item._id === a._id
                             ? { ...item, validationResult: validation }
                             : item
                         )
@@ -267,12 +267,12 @@ export default function ManageAchievements() {
                     }}
                   />
                 )}
-                
+
                 {a.status === 'pending' && (
                   <Stack direction="row" spacing={2} alignItems="center">
-                    <TextField 
-                      label="Points" 
-                      type="number" 
+                    <TextField
+                      label="Points"
+                      type="number"
                       size="small"
                       value={pointsInput[a._id] || 50}
                       onChange={(e) => setPointsInput({ ...pointsInput, [a._id]: parseInt(e.target.value) })}

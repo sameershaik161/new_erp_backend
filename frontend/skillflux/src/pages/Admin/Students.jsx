@@ -11,7 +11,7 @@ import axios from "../../api/axiosInstance";
 import { toast } from "react-toastify";
 import {
   Users, Search, Filter, Download, Mail, Phone,
-  Award, TrendingUp, ArrowLeft, BookOpen, GraduationCap
+  Award, TrendingUp, ArrowLeft, BookOpen, GraduationCap, FileSpreadsheet
 } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { getFileUrl } from "../../config/api";
@@ -36,11 +36,11 @@ export default function Students() {
   const [academicBatches, setAcademicBatches] = useState([]);
   const [admissionYears, setAdmissionYears] = useState([]);
   const [openFieldSelector, setOpenFieldSelector] = useState(false);
-  
+
   // Determine initial field selection based on filter type
   const getInitialSelectedFields = () => {
     const isAchievementView = location.state?.filterType === 'withAchievements';
-    
+
     return {
       // Basic Information
       name: true,
@@ -96,7 +96,7 @@ export default function Students() {
       achievementStatuses: isAchievementView,
     };
   };
-  
+
   const [selectedFields, setSelectedFields] = useState(getInitialSelectedFields());
 
   const achievementCategories = [
@@ -401,29 +401,29 @@ export default function Students() {
       createdAt: student.createdAt ? new Date(student.createdAt).toLocaleString() : '',
       updatedAt: student.updatedAt ? new Date(student.updatedAt).toLocaleString() : '',
       // Achievement details - include only approved achievements if viewing achievements page
-      achievementDetails: (filterType === 'withAchievements' 
+      achievementDetails: (filterType === 'withAchievements'
         ? student.achievements?.filter(a => a.status === 'approved')
         : student.achievements
       )?.map(a =>
         `${a.title} (${a.category}) - ${a.points} pts - ${a.status} - Certificate: ${a.certificateUrl || 'N/A'}`
       ).join(' | ') || '',
-      achievementTitles: (filterType === 'withAchievements' 
+      achievementTitles: (filterType === 'withAchievements'
         ? student.achievements?.filter(a => a.status === 'approved')
         : student.achievements
       )?.map(a => a.title).join(' | ') || '',
-      achievementCategories: (filterType === 'withAchievements' 
+      achievementCategories: (filterType === 'withAchievements'
         ? student.achievements?.filter(a => a.status === 'approved')
         : student.achievements
       )?.map(a => a.category).join(' | ') || '',
-      achievementPoints: (filterType === 'withAchievements' 
+      achievementPoints: (filterType === 'withAchievements'
         ? student.achievements?.filter(a => a.status === 'approved')
         : student.achievements
       )?.map(a => a.points).join(' | ') || '',
-      achievementCertificateUrls: (filterType === 'withAchievements' 
+      achievementCertificateUrls: (filterType === 'withAchievements'
         ? student.achievements?.filter(a => a.status === 'approved')
         : student.achievements
       )?.map(a => a.certificateUrl || 'N/A').join(' | ') || '',
-      achievementStatuses: (filterType === 'withAchievements' 
+      achievementStatuses: (filterType === 'withAchievements'
         ? student.achievements?.filter(a => a.status === 'approved')
         : student.achievements
       )?.map(a => a.status).join(' | ') || '',
@@ -465,7 +465,9 @@ export default function Students() {
 
     const csvContent = [headerRow, ...dataRows].join('\n');
 
-    const blob = new Blob([csvContent], { type: 'text/csv' });
+    // Add BOM for proper Excel UTF-8 encoding and set charset
+    const BOM = '\uFEFF';
+    const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -483,9 +485,7 @@ export default function Students() {
     }
     fileName += `_${new Date().toISOString().split('T')[0]}.csv`;
 
-
     a.download = fileName;
-    a.setAttribute('download', fileName);
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -498,6 +498,84 @@ export default function Students() {
     const filterText = filterInfo.length > 0 ? filterInfo.join(", ") : "All students";
 
     toast.success(`Exported ${filteredStudents.length} students (${filterText})`);
+  };
+
+  const handleExportZIP = async () => {
+    // Get only selected fields
+    const selectedFieldsList = availableFields.filter(field => selectedFields[field.key]);
+
+    if (selectedFieldsList.length === 0) {
+      toast.error("Please select at least one field to export");
+      return;
+    }
+
+    try {
+      toast.info("Preparing ZIP export with certificates... This may take a moment.");
+
+      // Prepare request payload
+      const payload = {
+        filters: {
+          department: selectedDepartment,
+          section: selectedSection,
+          year: selectedYear,
+          academicBatch: selectedAcademicBatch,
+          admissionYear: selectedAdmissionYear,
+          searchQuery: searchQuery,
+          filterType: filterType
+        },
+        selectedFields: selectedFields
+      };
+
+      // Make API request
+      const response = await axios.post('/admin/students/export-zip', payload, {
+        responseType: 'blob',
+        timeout: 120000 // 2 minute timeout for large exports
+      });
+
+      // Create download link
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `students_export_${new Date().toISOString().split('T')[0]}.zip`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+
+      const filterInfo = [];
+      if (selectedDepartment !== "All") filterInfo.push(selectedDepartment);
+      if (selectedSection !== "All") filterInfo.push(`Section ${selectedSection}`);
+      if (selectedAcademicBatch !== "All") filterInfo.push(`Batch ${selectedAcademicBatch}`);
+      const filterText = filterInfo.length > 0 ? filterInfo.join(", ") : "All students";
+
+      toast.success(`Exported ${filteredStudents.length} students with certificates (${filterText})`);
+    } catch (error) {
+      console.error("ZIP export error:", error);
+      toast.error("Failed to export ZIP file. Please try again.");
+    }
+  };
+
+  const handleExportAchievements = async () => {
+    try {
+      toast.info("Exporting approved achievements...");
+      const response = await axios.get("/achievements/admin/export", {
+        responseType: "blob",
+      });
+
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", `approved_achievements_${new Date().toISOString().split('T')[0]}.xlsx`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+
+      toast.success("Export successful!");
+    } catch (err) {
+      console.error("Export failed:", err);
+      toast.error("Failed to export achievements");
+    }
   };
 
   const handleViewStudent = async (student) => {
@@ -655,6 +733,24 @@ export default function Students() {
                   Clear All Filters
                 </Button>
               )}
+              <Button
+                variant="contained"
+                startIcon={<FileSpreadsheet className="w-4 h-4" />}
+                onClick={handleExportAchievements}
+                sx={{
+                  backgroundColor: '#6366F1',
+                  color: 'white',
+                  textTransform: 'none',
+                  fontWeight: 600,
+                  px: 3,
+                  mr: 2,
+                  '&:hover': {
+                    backgroundColor: '#4F46E5'
+                  }
+                }}
+              >
+                Export Excel
+              </Button>
               <Button
                 variant="contained"
                 startIcon={<Download className="w-4 h-4" />}
@@ -1614,7 +1710,7 @@ export default function Students() {
                 );
               })}
             </DialogContent>
-            <DialogActions sx={{ p: 2, gap: 1 }}>
+            <DialogActions sx={{ p: 2, gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <Button
                 onClick={handleCloseFieldSelector}
                 variant="outlined"
@@ -1635,17 +1731,36 @@ export default function Students() {
                   handleExportCSV();
                   handleCloseFieldSelector();
                 }}
-                variant="contained"
+                variant="outlined"
                 startIcon={<Download className="w-4 h-4" />}
                 sx={{
-                  backgroundColor: '#10B981',
+                  borderColor: '#10B981',
+                  color: '#10B981',
                   textTransform: 'none',
                   '&:hover': {
-                    backgroundColor: '#059669'
+                    borderColor: '#059669',
+                    backgroundColor: 'rgba(16, 185, 129, 0.05)'
                   }
                 }}
               >
-                Export CSV
+                Export CSV Only
+              </Button>
+              <Button
+                onClick={() => {
+                  handleExportZIP();
+                  handleCloseFieldSelector();
+                }}
+                variant="contained"
+                startIcon={<Download className="w-4 h-4" />}
+                sx={{
+                  backgroundColor: '#6366F1',
+                  textTransform: 'none',
+                  '&:hover': {
+                    backgroundColor: '#4F46E5'
+                  }
+                }}
+              >
+                Export ZIP (CSV + Certificates)
               </Button>
             </DialogActions>
           </Dialog>

@@ -6,6 +6,15 @@ import User from "../models/User.js";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { sendApprovalEmail, sendRejectionEmail } from "../services/emailService.js";
 import { certificateValidator } from "../services/certificateValidation.js";
+import archiver from "archiver";
+import https from "https";
+import http from "http";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 export async function adminLogin(req, res) {
   try {
@@ -815,6 +824,398 @@ export async function verifyERP(req, res) {
     });
   } catch (err) {
     console.error("Verify ERP error:", err);
+    res.status(500).json({ message: err.message });
+  }
+}
+
+// Export students with achievements as ZIP (CSV + certificate files)
+export async function exportStudentsZIP(req, res) {
+  try {
+    console.log("📦 ZIP Export started");
+    const { filters, selectedFields } = req.body;
+    
+    // Build query based on filters
+    const query = {};
+    if (filters.department && filters.department !== "All") {
+      query.department = filters.department;
+    }
+    if (filters.section && filters.section !== "All") {
+      query.section = filters.section;
+    }
+    if (filters.year && filters.year !== "All") {
+      query.year = filters.year;
+    }
+    if (filters.academicBatch && filters.academicBatch !== "All") {
+      query.academicBatch = filters.academicBatch;
+    }
+    if (filters.admissionYear && filters.admissionYear !== "All") {
+      query.admissionYear = filters.admissionYear;
+    }
+    
+    // Search query
+    if (filters.searchQuery) {
+      query.$or = [
+        { name: { $regex: filters.searchQuery, $options: 'i' } },
+        { email: { $regex: filters.searchQuery, $options: 'i' } },
+        { rollNumber: { $regex: filters.searchQuery, $options: 'i' } }
+      ];
+    }
+    
+    console.log("🔍 Query filters:", query);
+    
+    // Fetch students with achievements - ensure all fields are populated
+    const students = await User.find(query)
+      .populate({
+        path: 'achievements',
+        match: filters.filterType === 'withAchievements' ? { status: 'approved' } : {},
+        select: 'title category status points proofFiles verificationInfo description achievementType level organizedInstitute dateOfIssue'
+      })
+      .lean();
+    
+    console.log("📊 Raw data sample:", JSON.stringify(students[0]?.achievements?.[0], null, 2));
+    
+    // Filter students with achievements if needed
+    let filteredStudents = students;
+    if (filters.filterType === 'withAchievements') {
+      filteredStudents = students.filter(s => s.achievements && s.achievements.length > 0);
+    }
+    
+    console.log(`✅ Found ${filteredStudents.length} students`);
+    
+    // Helper function to escape CSV values
+    const escapeCSV = (value) => {
+      if (value === null || value === undefined) return '';
+      const str = String(value);
+      if (str.includes(',') || str.includes('\n') || str.includes('"')) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    };
+    
+    // Helper function to get field value
+    const getFieldValue = (student, fieldKey) => {
+      const fieldMap = {
+        name: student.name || '',
+        rollNumber: student.rollNumber || '',
+        email: student.email || '',
+        department: student.department || '',
+        section: student.section || '',
+        year: student.year || '',
+        academicBatch: student.academicBatch || '',
+        admissionYear: student.admissionYear || '',
+        graduationYear: student.graduationYear || '',
+        totalPoints: student.totalPoints || 0,
+        totalAchievements: student.achievements?.length || 0,
+        approvedAchievements: student.achievements?.filter(a => a.status === 'approved').length || 0,
+        pendingAchievements: student.achievements?.filter(a => a.status === 'pending').length || 0,
+        rejectedAchievements: student.achievements?.filter(a => a.status === 'rejected').length || 0,
+        phoneNumber: student.phoneNumber || '',
+        gender: student.gender || '',
+        dateOfBirth: student.dateOfBirth ? new Date(student.dateOfBirth).toLocaleDateString() : '',
+        bloodGroup: student.bloodGroup || '',
+        currentSemester: student.currentSemester || '',
+        overallCGPA: student.overallCGPA || '',
+        erpStatus: student.erpStatus || '',
+        fatherName: student.fatherName || '',
+        motherName: student.motherName || '',
+        accommodationType: student.accommodationType || '',
+        address: student.address ? `${student.address.street || ''}, ${student.address.city || ''}, ${student.address.state || ''} ${student.address.pincode || ''}` : '',
+        profilePicUrl: student.profilePicUrl || '',
+        bannerUrl: student.bannerUrl || '',
+        resumeUrl: student.resumeUrl || '',
+        linkedin: student.socialLinks?.linkedin || '',
+        github: student.socialLinks?.github || '',
+        leetcode: student.socialLinks?.leetcode || '',
+        codechef: student.socialLinks?.codechef || '',
+        portfolio: student.socialLinks?.portfolio || '',
+        createdAt: student.createdAt ? new Date(student.createdAt).toLocaleString() : '',
+        updatedAt: student.updatedAt ? new Date(student.updatedAt).toLocaleString() : '',
+        achievementDetails: student.achievements?.map(a =>
+          `${a.title} (${a.category}) - ${a.points} pts - ${a.status}`
+        ).join(' | ') || '',
+        achievementTitles: student.achievements?.map(a => a.title).join(' | ') || '',
+        achievementCategories: student.achievements?.map(a => a.category).join(' | ') || '',
+        achievementPoints: student.achievements?.map(a => a.points).join(' | ') || '',
+        achievementCertificateUrls: student.achievements?.map(a => a.certificateUrl || 'N/A').join(' | ') || '',
+        achievementStatuses: student.achievements?.map(a => a.status).join(' | ') || '',
+      };
+      
+      return fieldMap[fieldKey] !== undefined ? fieldMap[fieldKey] : '';
+    };
+    
+    // Generate CSV content
+    const selectedFieldKeys = Object.keys(selectedFields).filter(key => selectedFields[key]);
+    const fieldLabels = {
+      name: 'Name',
+      rollNumber: 'Roll Number',
+      email: 'Email',
+      department: 'Department',
+      section: 'Section',
+      year: 'Year',
+      academicBatch: 'Academic Batch',
+      admissionYear: 'Admission Year',
+      graduationYear: 'Graduation Year',
+      totalPoints: 'Total Points',
+      totalAchievements: 'Total Achievements',
+      approvedAchievements: 'Approved Achievements',
+      pendingAchievements: 'Pending Achievements',
+      rejectedAchievements: 'Rejected Achievements',
+      phoneNumber: 'Phone Number',
+      gender: 'Gender',
+      dateOfBirth: 'Date of Birth',
+      bloodGroup: 'Blood Group',
+      currentSemester: 'Current Semester',
+      overallCGPA: 'Overall CGPA',
+      erpStatus: 'ERP Status',
+      fatherName: 'Father Name',
+      motherName: 'Mother Name',
+      accommodationType: 'Accommodation Type',
+      address: 'Address',
+      profilePicUrl: 'Profile Picture URL',
+      bannerUrl: 'Banner URL',
+      resumeUrl: 'Resume URL',
+      linkedin: 'LinkedIn',
+      github: 'GitHub',
+      leetcode: 'LeetCode',
+      codechef: 'CodeChef',
+      portfolio: 'Portfolio',
+      createdAt: 'Created At',
+      updatedAt: 'Updated At',
+      achievementDetails: 'Achievement Details',
+      achievementTitles: 'Achievement Titles',
+      achievementCategories: 'Achievement Categories',
+      achievementPoints: 'Achievement Points',
+      achievementCertificateUrls: 'Achievement Certificate URLs',
+      achievementStatuses: 'Achievement Statuses',
+    };
+    
+    const headerRow = selectedFieldKeys.map(key => fieldLabels[key] || key).join(',');
+    const dataRows = filteredStudents.map(student => {
+      return selectedFieldKeys.map(fieldKey => {
+        const value = getFieldValue(student, fieldKey);
+        return escapeCSV(value);
+      }).join(',');
+    });
+    
+    // Add BOM for Excel UTF-8 support
+    const BOM = '\uFEFF';
+    const csvContent = BOM + [headerRow, ...dataRows].join('\n');
+    console.log("📄 CSV generated");
+    
+    // Create ZIP archive
+    const archive = archiver('zip', { zlib: { level: 9 } });
+    
+    // Set response headers
+    const fileName = `students_export_${new Date().toISOString().split('T')[0]}.zip`;
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    
+    // Pipe archive to response
+    archive.pipe(res);
+    
+    // Add CSV file to archive
+    archive.append(csvContent, { name: 'students_data.csv' });
+    
+    // Collect all certificate URLs to download
+    const certificatePromises = [];
+    
+    console.log("🔍 Scanning for certificates in achievements...");
+    
+    for (const student of filteredStudents) {
+      if (student.achievements && student.achievements.length > 0) {
+        console.log(`👤 Student: ${student.name} (${student.rollNumber}) - ${student.achievements.length} achievements`);
+        
+        for (const achievement of student.achievements) {
+          console.log(`  📜 Achievement: "${achievement.title}" - Status: ${achievement.status}`);
+          console.log(`     proofFiles:`, achievement.proofFiles);
+          console.log(`     verificationInfo:`, achievement.verificationInfo);
+          
+          // Check proofFiles array (primary certificate storage)
+          if (achievement.proofFiles && Array.isArray(achievement.proofFiles) && achievement.proofFiles.length > 0) {
+            console.log(`     ✅ Found ${achievement.proofFiles.length} proof files`);
+            achievement.proofFiles.forEach((fileUrl, idx) => {
+              if (fileUrl && typeof fileUrl === 'string' && fileUrl.trim()) {
+                const safeRollNumber = (student.rollNumber || 'unknown').replace(/[^a-zA-Z0-9]/g, '_');
+                const safeTitle = (achievement.title || 'certificate').replace(/[^a-zA-Z0-9]/g, '_').substring(0, 30);
+                
+                // Extract extension from URL properly
+                let extension = 'pdf';
+                try {
+                  const urlObj = new URL(fileUrl);
+                  const pathname = urlObj.pathname;
+                  const lastDot = pathname.lastIndexOf('.');
+                  if (lastDot !== -1) {
+                    extension = pathname.substring(lastDot + 1).toLowerCase();
+                  }
+                } catch (e) {
+                  // If URL parsing fails, try simple extraction
+                  const parts = fileUrl.split('.');
+                  if (parts.length > 1) {
+                    extension = parts.pop().split('?')[0].toLowerCase();
+                  }
+                }
+                
+                const certFileName = `certificates/${safeRollNumber}_${safeTitle}_${idx + 1}.${extension}`;
+                console.log(`     📎 Adding to download: ${certFileName}`);
+                console.log(`        URL: ${fileUrl}`);
+                
+                certificatePromises.push({
+                  url: fileUrl,
+                  fileName: certFileName
+                });
+              }
+            });
+          } else {
+            console.log(`     ⚠️ No proof files found for this achievement`);
+          }
+          
+          // Also check verificationInfo.certificateUrl
+          if (achievement.verificationInfo?.certificateUrl) {
+            const certUrl = achievement.verificationInfo.certificateUrl;
+            console.log(`     ✅ Found verification certificate URL: ${certUrl}`);
+            const safeRollNumber = (student.rollNumber || 'unknown').replace(/[^a-zA-Z0-9]/g, '_');
+            const safeTitle = (achievement.title || 'certificate').replace(/[^a-zA-Z0-9]/g, '_').substring(0, 30);
+            
+            let extension = 'pdf';
+            try {
+              const urlObj = new URL(certUrl);
+              const pathname = urlObj.pathname;
+              const lastDot = pathname.lastIndexOf('.');
+              if (lastDot !== -1) {
+                extension = pathname.substring(lastDot + 1).toLowerCase();
+              }
+            } catch (e) {
+              const parts = certUrl.split('.');
+              if (parts.length > 1) {
+                extension = parts.pop().split('?')[0].toLowerCase();
+              }
+            }
+            
+            const certFileName = `certificates/${safeRollNumber}_${safeTitle}_verification.${extension}`;
+            
+            certificatePromises.push({
+              url: certUrl,
+              fileName: certFileName
+            });
+          }
+        }
+      }
+    }
+    
+    console.log(`📎 Found ${certificatePromises.length} certificates to include`);
+    
+    // Determine uploads path
+    const isProduction = process.env.NODE_ENV === 'production' || process.env.VERCEL;
+    const uploadsPath = isProduction ? '/tmp/uploads' : path.join(__dirname, "../../uploads");
+    
+    // Function to add file to archive
+    const addFileToArchive = async (certInfo) => {
+      return new Promise((resolve) => {
+        try {
+          let url = certInfo.url;
+          
+          // Check if this is a local file path
+          if (url.startsWith('/uploads/')) {
+            // Try to read from local disk first
+            const fileName = url.replace('/uploads/', '');
+            const localPath = path.join(uploadsPath, fileName);
+            
+            console.log(`📂 Checking local file: ${localPath}`);
+            
+            if (fs.existsSync(localPath)) {
+              const fileStream = fs.createReadStream(localPath);
+              archive.append(fileStream, { name: certInfo.fileName });
+              console.log(`✅ Added from disk: ${certInfo.fileName}`);
+              resolve();
+              return;
+            } else {
+              console.log(`⚠️ Local file not found: ${localPath}`);
+              // Fall through to try HTTP download
+              const baseUrl = process.env.BACKEND_URL || process.env.API_URL || 'http://localhost:5000';
+              url = baseUrl + url;
+            }
+          }
+          
+          // Handle full URLs (S3, etc.)
+          if (!url.startsWith('http')) {
+            console.log(`⚠️ Invalid URL format: ${url}`);
+            resolve();
+            return;
+          }
+          
+          console.log(`📥 Downloading from URL: ${url}`);
+          
+          const protocol = url.startsWith('https') ? https : http;
+          
+          const request = protocol.get(url, { 
+            timeout: 30000,
+            headers: {
+              'User-Agent': 'Mozilla/5.0'
+            }
+          }, (response) => {
+            // Handle redirects
+            if (response.statusCode === 301 || response.statusCode === 302) {
+              const redirectUrl = response.headers.location;
+              console.log(`🔄 Redirect to: ${redirectUrl}`);
+              const redirectProtocol = redirectUrl.startsWith('https') ? https : http;
+              redirectProtocol.get(redirectUrl, { timeout: 30000 }, (redirectResponse) => {
+                if (redirectResponse.statusCode === 200) {
+                  archive.append(redirectResponse, { name: certInfo.fileName });
+                  console.log(`✅ Added (after redirect): ${certInfo.fileName}`);
+                } else {
+                  console.log(`⚠️ Redirect failed: ${redirectUrl} (Status: ${redirectResponse.statusCode})`);
+                }
+                resolve();
+              }).on('error', (err) => {
+                console.log(`⚠️ Redirect error: ${err.message}`);
+                resolve();
+              });
+              return;
+            }
+            
+            if (response.statusCode === 200) {
+              archive.append(response, { name: certInfo.fileName });
+              console.log(`✅ Added: ${certInfo.fileName}`);
+            } else {
+              console.log(`⚠️ Failed to download: ${url} (Status: ${response.statusCode})`);
+            }
+            resolve();
+          });
+          
+          request.on('error', (err) => {
+            console.log(`⚠️ Error downloading ${url}: ${err.message}`);
+            resolve();
+          });
+          
+          request.on('timeout', () => {
+            console.log(`⚠️ Timeout downloading ${url}`);
+            request.destroy();
+            resolve();
+          });
+          
+        } catch (err) {
+          console.log(`⚠️ Error processing ${certInfo.url}: ${err.message}`);
+          resolve();
+        }
+      });
+    };
+    
+    // Add all certificates to archive
+    for (const certInfo of certificatePromises) {
+      await addFileToArchive(certInfo);
+    }
+    
+    // If no certificates were found, add a readme file explaining this
+    if (certificatePromises.length === 0) {
+      archive.append('No certificates found for the selected students.', { name: 'certificates/README.txt' });
+    }
+    
+    // Finalize archive
+    await archive.finalize();
+    console.log("📦 ZIP archive finalized");
+    
+  } catch (err) {
+    console.error("❌ ZIP Export error:", err);
     res.status(500).json({ message: err.message });
   }
 }

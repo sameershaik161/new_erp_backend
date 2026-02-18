@@ -1,5 +1,5 @@
 import express from "express";
-import { adminLogin, listAchievements, verifyAchievement, toggleHighlight, adminDeleteAchievement, manualAdjustPoints, analytics, analyzeCertificate, getDashboardStats, getAllStudents, getStudentById, testEmail, validateCertificate, getAllERPs, getERPById, verifyERP } from "../controllers/admin.controller.js";
+import { adminLogin, listAchievements, verifyAchievement, toggleHighlight, adminDeleteAchievement, manualAdjustPoints, analytics, analyzeCertificate, getDashboardStats, getAllStudents, getStudentById, testEmail, validateCertificate, getAllERPs, getERPById, verifyERP, exportStudentsZIP } from "../controllers/admin.controller.js";
 import authAdmin from "../middlewares/authAdmin.js";
 
 const router = express.Router();
@@ -19,6 +19,7 @@ router.get("/analytics", analytics);
 router.get("/dashboard-stats", getDashboardStats);
 router.get("/students", getAllStudents);
 router.get("/students/:studentId", getStudentById);
+router.post("/students/export-zip", exportStudentsZIP);
 router.get("/erps", getAllERPs);
 router.get("/erps/:erpId", getERPById);
 router.put("/erps/:erpId/verify", verifyERP);
