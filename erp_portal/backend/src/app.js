@@ -29,6 +29,7 @@ const allowedOrigins = [
   'http://localhost:3000',
   process.env.FRONTEND_URL,
   process.env.VERCEL_URL,
+  process.env.RENDER_EXTERNAL_URL,
 ].filter(Boolean);
 
 app.use(cors({
@@ -42,7 +43,12 @@ app.use(cors({
     }
     
     // In production, check against whitelist
-    if (allowedOrigins.includes(origin) || origin.endsWith('.vercel.app') || origin.endsWith('.amazonaws.com')) {
+    if (
+      allowedOrigins.includes(origin) ||
+      origin.endsWith('.vercel.app') ||
+      origin.endsWith('.amazonaws.com') ||
+      origin.endsWith('.onrender.com')
+    ) {
       return callback(null, true);
     }
     

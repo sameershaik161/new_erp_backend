@@ -238,8 +238,21 @@ export async function cleanupBrokenFiles(req, res) {
  */
 export async function exportApprovedAchievements(req, res) {
   try {
+    const { submissionYear } = req.query;
+
+    const query = { status: "approved" };
+
+    if (submissionYear) {
+      const yearNum = Number(submissionYear);
+      if (!Number.isNaN(yearNum) && yearNum > 1900) {
+        const start = new Date(Date.UTC(yearNum, 0, 1, 0, 0, 0));
+        const end = new Date(Date.UTC(yearNum + 1, 0, 1, 0, 0, 0));
+        query.createdAt = { $gte: start, $lt: end };
+      }
+    }
+
     // Query approved achievements with populated student data
-    const achievements = await Achievement.find({ status: "approved" })
+    const achievements = await Achievement.find(query)
       .populate("student", "name rollNumber email department section year academicBatch admissionYear graduationYear")
       .lean()
       .sort({ createdAt: -1 });

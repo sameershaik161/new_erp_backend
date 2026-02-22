@@ -227,14 +227,80 @@ export async function analytics(req, res) {
     // Get top 10 students
     const top = rankedStudents.slice(0, 10);
 
-    const pending = await Achievement.countDocuments({ status: "pending" });
-    const approved = await Achievement.countDocuments({ status: "approved" });
-    const rejected = await Achievement.countDocuments({ status: "rejected" });
+    const approvedCount = await Achievement.countDocuments({ status: "approved" });
+
+    const approvedByCategoryAgg = await Achievement.aggregate([
+      { $match: { status: "approved" } },
+      { $group: { _id: "$category", count: { $sum: 1 } } },
+      { $project: { _id: 0, category: "$_id", count: 1 } },
+      { $sort: { count: -1, category: 1 } }
+    ]);
+
+    const approvedByTypeAgg = await Achievement.aggregate([
+      { $match: { status: "approved" } },
+      { $group: { _id: "$achievementType", count: { $sum: 1 } } },
+      { $project: { _id: 0, achievementType: "$_id", count: 1 } },
+      { $sort: { count: -1, achievementType: 1 } }
+    ]);
+
+    const approvedByLevelAgg = await Achievement.aggregate([
+      { $match: { status: "approved" } },
+      { $group: { _id: "$level", count: { $sum: 1 } } },
+      { $project: { _id: 0, level: "$_id", count: 1 } },
+      { $sort: { count: -1, level: 1 } }
+    ]);
+
+    const approvedByStudentYearAgg = await Achievement.aggregate([
+      { $match: { status: "approved" } },
+      { $lookup: { from: "users", localField: "student", foreignField: "_id", as: "student" } },
+      { $unwind: "$student" },
+      { $group: { _id: "$student.year", count: { $sum: 1 } } },
+      { $project: { _id: 0, year: "$_id", count: 1 } },
+      { $sort: { year: 1 } }
+    ]);
+
+    const ERP = (await import("../models/ERP.js")).default;
+
+    const erpYearWiseAgg = await ERP.aggregate([
+      { $match: { status: { $in: ["submitted", "verified"] } } },
+      {
+        $group: {
+          _id: "$currentYear",
+          count: { $sum: 1 },
+          avgCGPA: { $avg: "$overallCGPA" },
+          minCGPA: { $min: "$overallCGPA" },
+          maxCGPA: { $max: "$overallCGPA" }
+        }
+      },
+      {
+        $project: {
+          _id: 0,
+          year: "$_id",
+          count: 1,
+          avgCGPA: { $round: ["$avgCGPA", 2] },
+          minCGPA: 1,
+          maxCGPA: 1
+        }
+      },
+      { $sort: { year: 1 } }
+    ]);
+
+    const totalSubmittedErps = await ERP.countDocuments({ status: { $in: ["submitted", "verified"] } });
 
     res.json({
       topStudents: top,
-      counts: { pending, approved, rejected },
-      totalStudents: allStudents.length
+      totalStudents: allStudents.length,
+      achievements: {
+        approvedCount,
+        byCategory: approvedByCategoryAgg,
+        byType: approvedByTypeAgg,
+        byLevel: approvedByLevelAgg,
+        byStudentYear: approvedByStudentYearAgg
+      },
+      erpCgpa: {
+        totalSubmitted: totalSubmittedErps,
+        yearWise: erpYearWiseAgg
+      }
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
